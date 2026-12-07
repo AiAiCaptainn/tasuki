@@ -38,7 +38,7 @@ labels) is user configuration, edited in a settings GUI.
 | 2026-12-07 | Icons: **Tabler Icons** 3.55.0 (MIT), copied from `../tabler-icons-3.55.0` with their licence. |
 | 2026-12-07 | Missing period notes opened in Obsidian are **created by Obsidian**, not Tasuki, so its template plugins run. |
 | 2026-12-07 | **No red on the bar.** Anything needing attention is yellow, as in the original. |
-| 2026-12-07 | The bar looks like the original's glass: acrylic blur under a dark tint, 40 px high by default, text sized to the bar, no window border. |
+| 2026-12-07 | The bar looks like the original's glass: acrylic blur under a dark navy tint (colour configurable), 40 px high by default, text sized to the bar, no window border. |
 | 2026-12-07 | CI: GitHub Actions, once the repo is published. The agent walks the human through it, as it is their first CI setup. |
 
 ## 3. Technology
@@ -325,13 +325,16 @@ protocol:
 
 An ordinary (non-AppBar) egui window, opened from the bar's right-click menu.
 Pages: Sessions, Day periods, Chores, Notes, Sounds, Appearance (height,
-tint opacity, blur), Start with Windows, Extensions.
+tint colour and opacity, blur), Start with Windows, Extensions.
 
 The blur uses `SetWindowCompositionAttribute` (acrylic), looked up at run
 time. It is undocumented, but Windows 11's documented system backdrop goes
 flat while a window is inactive, and the bar never is. If the call is
 missing or refused, the bar paints a plain tint instead. Windows 11's
-accent-coloured window border is turned off for the bar. Changes are validated, then saved
+accent-coloured window border is turned off for the bar. The acrylic replaces
+the blur-behind setting winit uses for transparency, so the window frame is
+extended over the whole bar (and the caption-button styles removed, or
+Windows draws minimise, maximise and close on it). Changes are validated, then saved
 and applied immediately.
 
 ### 6.12 App menu and startup

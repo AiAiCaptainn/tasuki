@@ -44,11 +44,11 @@ impl TasukiApp {
             appbar::set_height(config.appearance.height);
         }
         let old = self.config.appearance;
-        if (config.appearance.blur, config.appearance.opacity) != (old.blur, old.opacity)
+        let new = config.appearance;
+        if (new.blur, new.opacity, new.tint) != (old.blur, old.opacity, old.tint)
             && let Some(hwnd) = self.hwnd
         {
-            self.blurred =
-                backdrop::set_blur(hwnd, config.appearance.blur, config.appearance.opacity);
+            self.blurred = backdrop::set_blur(hwnd, &new);
         }
         self.config = config;
         self.issues = issues;
@@ -102,9 +102,8 @@ impl eframe::App for TasukiApp {
                     if let Err(error) = appbar::register(hwnd, self.config.appearance.height) {
                         tracing::error!("could not dock the bar: {error}");
                     }
-                    backdrop::hide_border(hwnd);
-                    let appearance = self.config.appearance;
-                    self.blurred = backdrop::set_blur(hwnd, appearance.blur, appearance.opacity);
+                    backdrop::hide_frame(hwnd);
+                    self.blurred = backdrop::set_blur(hwnd, &self.config.appearance);
                 }
                 None => tracing::error!("could not get the bar's window handle"),
             }
@@ -146,7 +145,12 @@ impl eframe::App for TasukiApp {
         if self.blurred {
             [0.0, 0.0, 0.0, 0.0]
         } else {
-            [0.0, 0.0, 0.0, self.config.appearance.opacity]
+            // Windows blends the window with premultiplied alpha.
+            let appearance = self.config.appearance;
+            let alpha = appearance.opacity;
+            let channel = |value: u8| f32::from(value) / 255.0 * alpha;
+            let tint = appearance.tint;
+            [channel(tint.r), channel(tint.g), channel(tint.b), alpha]
         }
     }
 

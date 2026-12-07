@@ -59,7 +59,7 @@ request: signing out with the bar running.
 
 ## Phase 3: top bar
 
-Built 2026-12-07; needs the human's desktop test.
+Built and tested by the human 2026-12-07.
 
 - [x] Icons: `egui_extras` (svg only, approved), `scripts/copy-tabler-icon.py`
       copies icons with Tabler's licence and updates `NOTICE.md` (6.13).
@@ -73,7 +73,9 @@ Built 2026-12-07; needs the human's desktop test.
       phase 6), Reload settings, Quit (6.12).
 - [x] After the human's first look (2026-12-07): no red (yellow instead),
       40 px default height with text sized to it, wider margins, thin
-      progress lines, acrylic blur, no window border. *(test)*
+      progress lines, acrylic blur, no window border.
+- [x] Second look: glass across the whole bar (frame extended), no
+      caption buttons, configurable tint colour (navy by default).
 
 ## Phase 4: notes
 

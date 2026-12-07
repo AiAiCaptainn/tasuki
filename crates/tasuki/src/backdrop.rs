@@ -9,9 +9,20 @@
 //! it, the bar keeps its plain tinted background.
 
 use std::ffi::c_void;
+use tasuki_core::appearance::Appearance;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{
+    DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DWMWA_BORDER_COLOR,
+    DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+};
+use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows::Win32::UI::Controls::MARGINS;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GWL_STYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    WS_SYSMENU,
+};
 use windows::core::{BOOL, s, w};
 
 /// `DWMWA_COLOR_NONE`: draw no border (Windows 11).
@@ -39,8 +50,30 @@ struct CompositionData {
 
 type SetWindowCompositionAttribute = unsafe extern "system" fn(HWND, *mut CompositionData) -> BOOL;
 
-/// Removes the accent-coloured border Windows 11 draws around windows.
-pub fn hide_border(hwnd: HWND) {
+/// Removes the accent-coloured border Windows 11 draws around windows, and
+/// the caption-button styles: with the frame extended over the whole bar
+/// (see [`set_blur`]), Windows would otherwise draw minimise, maximise and
+/// close buttons on it.
+pub fn hide_frame(hwnd: HWND) {
+    let unwanted = (WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0) as isize;
+    // SAFETY: changes the styles of our own window, then tells Windows to
+    // redraw its frame; size, position and z-order are left alone.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style & !unwanted);
+        if let Err(error) = SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        ) {
+            tracing::warn!("could not refresh the window frame: {error}");
+        }
+    }
+
     let colour = DWMWA_COLOR_NONE;
     // SAFETY: sets a DWM attribute on our own window from a live value.
     let result = unsafe {
@@ -57,10 +90,11 @@ pub fn hide_border(hwnd: HWND) {
     }
 }
 
-/// Turns the acrylic blur on (with a black tint of `opacity`) or off.
+/// Turns the acrylic blur on (under the appearance's tint) or off.
 /// Returns whether the blur is now on, so the caller paints its own
 /// background when it is not.
-pub fn set_blur(hwnd: HWND, enabled: bool, opacity: f32) -> bool {
+pub fn set_blur(hwnd: HWND, appearance: &Appearance) -> bool {
+    let enabled = appearance.blur;
     // SAFETY: looks up an export of user32, which every GUI process loads.
     let function = unsafe {
         GetModuleHandleW(w!("user32.dll"))
@@ -75,7 +109,8 @@ pub fn set_blur(hwnd: HWND, enabled: bool, opacity: f32) -> bool {
     // provides it.
     let function: SetWindowCompositionAttribute = unsafe { std::mem::transmute(function) };
 
-    let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u32;
+    let alpha = (appearance.opacity.clamp(0.0, 1.0) * 255.0).round() as u32;
+    let tint = appearance.tint;
     let mut policy = AccentPolicy {
         state: if enabled {
             ACCENT_ENABLE_ACRYLICBLURBEHIND
@@ -83,7 +118,10 @@ pub fn set_blur(hwnd: HWND, enabled: bool, opacity: f32) -> bool {
             ACCENT_DISABLED
         },
         flags: 0,
-        gradient_color: alpha << 24,
+        gradient_color: alpha << 24
+            | u32::from(tint.b) << 16
+            | u32::from(tint.g) << 8
+            | u32::from(tint.r),
         animation_id: 0,
     };
     let mut data = CompositionData {
@@ -96,5 +134,53 @@ pub fn set_blur(hwnd: HWND, enabled: bool, opacity: f32) -> bool {
     if !applied {
         tracing::info!("Windows refused the acrylic blur; using a plain background");
     }
-    enabled && applied
+    let blurred = enabled && applied;
+    // The accent replaces the blur-behind setting winit uses to let our
+    // OpenGL drawing be see-through, which left the bar opaque black with
+    // glass only along its one-pixel frame. Extending the frame over the
+    // whole window makes Windows draw the glass everywhere and honour the
+    // drawing's transparency again. Without the blur, restore winit's
+    // setting instead.
+    if blurred {
+        extend_frame(hwnd, -1);
+    } else {
+        extend_frame(hwnd, 0);
+        restore_transparency(hwnd);
+    }
+    blurred
+}
+
+/// Extends the window frame into the client area by `margin` pixels on
+/// every side; -1 means the whole window.
+fn extend_frame(hwnd: HWND, margin: i32) {
+    let margins = MARGINS {
+        cxLeftWidth: margin,
+        cxRightWidth: margin,
+        cyTopHeight: margin,
+        cyBottomHeight: margin,
+    };
+    // SAFETY: `margins` outlives the call; `hwnd` is our own window.
+    if let Err(error) = unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) } {
+        tracing::warn!("could not extend the window frame: {error}");
+    }
+}
+
+/// Makes the window see-through where we draw nothing, as winit sets up
+/// transparent windows: blur behind an empty region.
+fn restore_transparency(hwnd: HWND) {
+    // SAFETY: creates a region we own and delete below.
+    let region = unsafe { CreateRectRgn(0, 0, -1, -1) };
+    let blur_behind = DWM_BLURBEHIND {
+        dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+        fEnable: true.into(),
+        hRgnBlur: region,
+        fTransitionOnMaximized: false.into(),
+    };
+    // SAFETY: `blur_behind` and its region are live for the call; `hwnd` is
+    // our own window.
+    if let Err(error) = unsafe { DwmEnableBlurBehindWindow(hwnd, &blur_behind) } {
+        tracing::warn!("could not make the window see-through: {error}");
+    }
+    // SAFETY: DWM copies the region, so we still own it and free it once.
+    let _ = unsafe { DeleteObject(region.into()) };
 }

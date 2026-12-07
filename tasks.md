@@ -153,8 +153,11 @@ Tasuki).
 ## Phase 9: release (human-led)
 
 - [ ] README with screenshots taken against the dummy vault.
-- [ ] Teach the human how GitHub Actions CI works, then set it up together
-      (fmt, clippy, tests on `windows-latest`).
+- [x] Teach the human how GitHub Actions CI works, then set it up together
+      (fmt, clippy, tests on `windows-latest`): `.github/workflows/ci.yml`
+      runs `scripts\check.cmd` on Rust 1.99. Extensions stay local only for
+      now, so they have no CI.
+- [ ] See the first CI run go green once the repo is on GitHub.
 - [ ] Re-check the name is still free on crates.io just before publishing
       (it was free on 2026-12-07).
 - [ ] Release build and packaging, including the third-party licence

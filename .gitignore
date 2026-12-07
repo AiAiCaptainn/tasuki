@@ -1,0 +1,9 @@
+# Build output
+/target/
+
+# Agent scratch space and dev-time app data (see AGENTS.md)
+/tmp/
+/dev-data/
+
+# Private notes, should any ever end up in here
+.private/

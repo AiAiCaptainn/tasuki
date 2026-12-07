@@ -140,8 +140,11 @@ Built 2026-12-07; needs the human's desktop test.
       handling, job object so extensions end with Tasuki.
 - [x] Bar items from extensions on the right of the bar; clicks sent back.
 - [x] Extensions page in the settings window, with each one's status.
-- [ ] System monitor extension in its own sibling repo: CPU, RAM, VRAM
-      (DXGI), GPU counters (6.10).
+- [x] System monitor extension in its own sibling repo
+      (`../tasuki-system-monitor`): CPU (GetSystemTimes), RAM
+      (GlobalMemoryStatusEx), VRAM (DXGI dedicated memory minus the "GPU
+      Adapter Memory" counter), GPU (busiest "GPU Engine" counter), averaged
+      over a window; thresholds as arguments (6.10).
 
 ## Phase 9: release (human-led)
 

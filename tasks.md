@@ -79,7 +79,9 @@ Built and tested by the human 2026-12-07.
 
 ## Phase 4: notes
 
-Built 2026-12-07; needs the human's desktop test.
+Built and tested on the human's desktop 2026-12-07 (host and system
+monitor: item shown and removed, status, restart after a kill, ends with
+Tasuki).
 
 - [x] Watch the current period notes and switch at midnight (6.4): a
       background thread polls modification times (current notes every 2 s,
@@ -132,7 +134,9 @@ session change, the Run entry in Task Manager).
 
 ## Phase 8: extensions
 
-Built 2026-12-07; needs the human's desktop test.
+Built and tested on the human's desktop 2026-12-07 (host and system
+monitor: item shown and removed, status, restart after a kill, ends with
+Tasuki).
 
 - [x] `tasuki-extension-api` protocol types and documentation (6.10):
       `crates/tasuki-extension-api`, `PROTOCOL.md`.

@@ -176,14 +176,19 @@ pub fn parse_tasks(content: &str) -> Vec<Task> {
         .collect()
 }
 
-/// The current task: the first open task with no indentation, followed by the
-/// first open task at each deeper level beneath it, joined with ` -> `, for
+/// The current task as text: [`current_task_chain`] joined with ` -> `, for
 /// example `Write report -> Introduction -> Find sources`.
+pub fn current_task(content: &str) -> Option<String> {
+    current_task_chain(content).map(|chain| chain.join(" -> "))
+}
+
+/// The current task: the first open task with no indentation, followed by the
+/// first open task at each deeper level beneath it.
 ///
 /// Behaviour from: original TodayTaskViewModel.ExtractFirstUncheckedTask
 /// (done tasks and other lines below the chain are skipped with everything
 /// nested under them).
-pub fn current_task(content: &str) -> Option<String> {
+pub fn current_task_chain(content: &str) -> Option<Vec<String>> {
     let lines = lines(content);
     let is_open = |line: &Line<'_>| {
         matches!(
@@ -222,7 +227,7 @@ pub fn current_task(content: &str) -> Option<String> {
             }
         }
     }
-    Some(chain.join(" -> "))
+    Some(chain)
 }
 
 /// Why a task could not be ticked or unticked.

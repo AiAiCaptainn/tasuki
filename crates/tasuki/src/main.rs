@@ -8,7 +8,10 @@ mod appbar;
 mod backdrop;
 mod bar;
 mod fonts;
+mod history_file;
 mod menu;
+mod note_open;
+mod notes_watch;
 mod settings_file;
 mod startup;
 
@@ -101,7 +104,13 @@ fn main() -> ExitCode {
             cc.egui_ctx.set_fonts(fonts);
             cc.egui_ctx.set_visuals(egui::Visuals::dark());
             egui_extras::install_image_loaders(&cc.egui_ctx);
-            Ok(Box::new(app::TasukiApp::new(settings, config, issues)))
+            Ok(Box::new(app::TasukiApp::new(
+                &cc.egui_ctx,
+                &data_dir,
+                settings,
+                config,
+                issues,
+            )))
         }),
     );
     appbar::remove();

@@ -104,6 +104,19 @@ impl PeriodNote {
     }
 }
 
+/// How notes are opened from the bar (plan.md 6.6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OpenWith {
+    /// Through an `obsidian://` link. Tasuki never creates the note:
+    /// Obsidian does, with the user's own templates and plugins.
+    #[default]
+    Obsidian,
+    /// With the default app for `.md` files. A missing note is first created
+    /// from the period's template.
+    DefaultApp,
+}
+
 /// Where period notes live and how they are named.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -111,6 +124,7 @@ pub struct NotesSettings {
     /// The notes root (an Obsidian vault folder). Unset turns note features
     /// off.
     pub root: Option<PathBuf>,
+    pub open_with: OpenWith,
     pub week_rule: WeekRule,
     pub day: PeriodNote,
     pub week: PeriodNote,
@@ -122,6 +136,7 @@ impl Default for NotesSettings {
     fn default() -> Self {
         Self {
             root: None,
+            open_with: OpenWith::default(),
             week_rule: WeekRule::default(),
             day: PeriodNote::default_for(Period::Day),
             week: PeriodNote::default_for(Period::Week),
@@ -206,6 +221,25 @@ impl NotesSettings {
         Ok(Some(root.join(relative)))
     }
 
+    /// The period's template note, or `None` when it has none (or no root
+    /// is set). Like Obsidian, `.md` may be left off.
+    pub fn template_path(&self, period: Period) -> Result<Option<PathBuf>, NotePathError> {
+        let (Some(root), template) = (&self.root, self.period(period).template.trim()) else {
+            return Ok(None);
+        };
+        if template.is_empty() {
+            return Ok(None);
+        }
+        let mut path = root.clone();
+        for part in split_parts(template)? {
+            path.push(part);
+        }
+        if path.extension().is_none() {
+            path.set_extension("md");
+        }
+        Ok(Some(path))
+    }
+
     /// Turns off periods whose settings cannot produce a note path, and
     /// resets an invalid week rule. Returns a message for each change.
     pub fn sanitize(&mut self) -> Vec<String> {
@@ -236,6 +270,50 @@ impl NotesSettings {
         issues
     }
 }
+
+/// One entry of the open-notes menu: a label and the period note it opens,
+/// `offset` periods from the current one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoteMenuEntry {
+    pub label: &'static str,
+    pub period: Period,
+    pub offset: i32,
+}
+
+/// The open-notes menu in groups (separators between them): this period's
+/// notes, then the next ones, then the previous ones.
+///
+/// Behaviour from: original TodayTaskLabel.axaml (Today, This Month, This
+/// Year; Tomorrow, Next ...; Yesterday, Last ...). Weeks are new.
+pub const NOTE_MENU: [[NoteMenuEntry; 4]; 3] = {
+    const fn entry(label: &'static str, period: Period, offset: i32) -> NoteMenuEntry {
+        NoteMenuEntry {
+            label,
+            period,
+            offset,
+        }
+    }
+    [
+        [
+            entry("Today", Period::Day, 0),
+            entry("This week", Period::Week, 0),
+            entry("This month", Period::Month, 0),
+            entry("This year", Period::Year, 0),
+        ],
+        [
+            entry("Tomorrow", Period::Day, 1),
+            entry("Next week", Period::Week, 1),
+            entry("Next month", Period::Month, 1),
+            entry("Next year", Period::Year, 1),
+        ],
+        [
+            entry("Yesterday", Period::Day, -1),
+            entry("Last week", Period::Week, -1),
+            entry("Last month", Period::Month, -1),
+            entry("Last year", Period::Year, -1),
+        ],
+    ]
+};
 
 /// The note's path relative to the notes root: folder, then the formatted
 /// name (which may contain subfolders), plus `.md`.
@@ -410,6 +488,48 @@ mod tests {
         assert!(s.day.enabled && s.week.enabled && s.year.enabled);
         assert_eq!(s.week_rule, WeekRule::default());
         assert!(s.sanitize().is_empty());
+    }
+
+    #[test]
+    fn template_paths() {
+        let mut s = settings();
+        assert_eq!(s.template_path(Period::Day), Ok(None));
+        s.day.template = "Templates/Daily".into();
+        s.week.template = r"Templates\Weekly.md".into();
+        s.month.template = "../outside".into();
+        let root = PathBuf::from("vault");
+        assert_eq!(
+            s.template_path(Period::Day),
+            Ok(Some(root.join("Templates").join("Daily.md")))
+        );
+        assert_eq!(
+            s.template_path(Period::Week),
+            Ok(Some(root.join("Templates").join("Weekly.md")))
+        );
+        assert_eq!(
+            s.template_path(Period::Month),
+            Err(NotePathError::ParentFolder)
+        );
+        assert_eq!(
+            NotesSettings::default().template_path(Period::Day),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn open_with_names() {
+        let text = toml::to_string(&settings()).unwrap();
+        assert!(text.contains("open_with = \"obsidian\""), "{text}");
+        let s: NotesSettings = toml::from_str("open_with = \"default-app\"").unwrap();
+        assert_eq!(s.open_with, OpenWith::DefaultApp);
+    }
+
+    #[test]
+    fn note_menu_covers_every_period_once_per_group() {
+        for group in NOTE_MENU {
+            let periods: Vec<Period> = group.iter().map(|e| e.period).collect();
+            assert_eq!(periods, Period::ALL);
+        }
     }
 
     #[test]

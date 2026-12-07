@@ -4,10 +4,12 @@
 //! session progress or "sleep time" in the centre, warnings and the date on
 //! the right).
 
+use crate::notes_watch::Snapshot;
 use chrono::NaiveDateTime;
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, UiBuilder, Vec2, pos2, vec2,
 };
+use tasuki_core::chores::ChoreState;
 use tasuki_core::clock::format_date_time;
 use tasuki_core::config::{Config, ConfigIssue};
 use tasuki_core::duration::humanize;
@@ -39,6 +41,12 @@ const SPACING: f32 = 12.0;
 pub struct Actions {
     pub task_panel_clicked: bool,
     pub menu_requested: bool,
+    /// The current task was clicked: open today's note.
+    pub open_today_note: bool,
+    /// The open-notes button was clicked.
+    pub note_menu_requested: bool,
+    /// A chore was clicked (its index in the snapshot's chores).
+    pub chore_clicked: Option<usize>,
 }
 
 /// Draws the whole bar for the time `now`.
@@ -46,6 +54,7 @@ pub fn show(
     ui: &mut egui::Ui,
     config: &Config,
     issues: &[ConfigIssue],
+    notes: &Snapshot,
     now: NaiveDateTime,
 ) -> Actions {
     let mut actions = Actions::default();
@@ -57,6 +66,7 @@ pub fn show(
     }
     let background = ui.interact(bar, egui::Id::unique("tasuki-bar"), Sense::click());
     actions.menu_requested = background.secondary_clicked();
+    let hovered = ui.rect_contains_pointer(bar);
 
     let time = now.time();
     let state = config.day_periods.state(time);
@@ -76,8 +86,11 @@ pub fn show(
         },
     );
 
-    // Left: task panel button, then the session and time left (or the rest
-    // label).
+    // Left: task panel button, then the session, the current task, the
+    // open-notes button and the time left. While resting, the rest label
+    // replaces the session and task.
+    // Behaviour from: original TodayTaskLabel.axaml ("Off-Duty." replaced
+    // the task while resting; the open-notes button showed on hover).
     let left = Rect::from_min_max(
         pos2(bar.left() + GAP, bar.top()),
         pos2(centre.left() - GAP, bar.bottom()),
@@ -91,10 +104,40 @@ pub fn show(
             actions.task_panel_clicked = task_panel_button(ui);
             if let Some(label) = state.rest_label {
                 ui.add(egui::Label::new(RichText::new(label).color(DIM)).truncate());
-            } else if let Some(session) = sessions::current(&config.sessions, time) {
-                ui.add(egui::Label::new(RichText::new(&session.name).color(TEXT)).truncate());
-                let left = humanize(session.time_left(time));
-                ui.add(egui::Label::new(RichText::new(left).color(DIM)).truncate());
+                if notes.has_root {
+                    actions.note_menu_requested = note_menu_button(ui, hovered);
+                }
+                return;
+            }
+            let session = sessions::current(&config.sessions, time);
+            if let Some(session) = session {
+                ui.add(egui::Label::new(RichText::new(&session.name).color(DIM)));
+            }
+            let time_left = session.map(|session| {
+                egui::WidgetText::from(RichText::new(humanize(session.time_left(time))).color(DIM))
+            });
+            if notes.has_root {
+                // Leave room for the button and the time left; the task is
+                // shortened (with its full text on hover) if it is too long.
+                let mut reserved = ui.spacing().interact_size.y + SPACING;
+                if let Some(text) = &time_left {
+                    let galley = text.clone().into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        egui::TextStyle::Body,
+                    );
+                    reserved += galley.size().x + SPACING;
+                }
+                let width = (ui.available_width() - reserved).max(0.0);
+                ui.scope(|ui| {
+                    ui.set_max_width(width);
+                    actions.open_today_note = current_task(ui, notes);
+                });
+                actions.note_menu_requested = note_menu_button(ui, hovered);
+            }
+            if let Some(text) = time_left {
+                ui.add(egui::Label::new(text).truncate());
             }
         },
     );
@@ -120,6 +163,22 @@ pub fn show(
                 ui.label(RichText::new("Settings problem").color(ATTENTION))
                     .on_hover_text(details);
             }
+            // Laid out right to left, so the last chore goes first.
+            for (index, (name, status)) in notes.chores.iter().enumerate().rev() {
+                let colour = match status.state {
+                    ChoreState::Hidden => continue,
+                    ChoreState::Due => TEXT,
+                    ChoreState::Overdue => ATTENTION,
+                };
+                let clicked = ui
+                    .add(egui::Label::new(RichText::new(name).color(colour)).sense(Sense::click()))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(status.tooltip())
+                    .clicked();
+                if clicked {
+                    actions.chore_clicked = Some(index);
+                }
+            }
         },
     );
 
@@ -134,6 +193,39 @@ fn task_panel_button(ui: &mut egui::Ui) -> bool {
         .fit_to_exact_size(Vec2::splat(size));
     ui.add(egui::Button::image(icon).frame(false))
         .on_hover_text("Tasks")
+        .clicked()
+}
+
+/// Today's current task, clickable to open today's note. Returns whether it
+/// was clicked.
+fn current_task(ui: &mut egui::Ui, notes: &Snapshot) -> bool {
+    // The original's font drew ` -> ` as an arrow; Segoe UI needs the real one.
+    let (text, colour) = match &notes.current_task {
+        Some(chain) => (chain.join(" \u{2192} "), TEXT),
+        None => ("No current task".to_owned(), DIM),
+    };
+    ui.add(
+        egui::Label::new(RichText::new(text).color(colour))
+            .truncate()
+            .sense(Sense::click()),
+    )
+    .on_hover_cursor(egui::CursorIcon::PointingHand)
+    .clicked()
+}
+
+/// The open-notes button: only drawn while the pointer is over the bar, but
+/// its space is always kept so nothing shifts. Returns whether it was
+/// clicked.
+fn note_menu_button(ui: &mut egui::Ui, visible: bool) -> bool {
+    let size = (ui.available_height() * 0.4).clamp(10.0, 24.0);
+    let tint = if visible { DIM } else { Color32::TRANSPARENT };
+    let icon = egui::Image::new(egui::include_image!(
+        "../../../assets/icons/chevron-down.svg"
+    ))
+    .tint(tint)
+    .fit_to_exact_size(Vec2::splat(size));
+    ui.add(egui::Button::image(icon).frame(false))
+        .on_hover_text("Open notes")
         .clicked()
 }
 

@@ -10,4 +10,5 @@ white.
 
 Icons used:
 
+- `chevron-down`
 - `list-check`

@@ -225,7 +225,9 @@ lower-case `[x]`.)
 From today's daily note: the first **top-level** open task, followed by the
 first open task at each deeper level beneath it, skipping done tasks and their
 subtrees, joined with ` -> `. Example: `Write report -> Introduction -> Find
-sources`. "No current task" when there is none.
+sources`. "No current task" when there is none. The bar draws the
+separator as an arrow (`→`), as the original's font did. While resting, the
+rest label replaces the session and task, as in the original.
 
 Clicking it opens today's note.
 
@@ -238,11 +240,13 @@ left out.
 
 Opening method (setting):
 
-- **Obsidian** (`obsidian://` URI): Tasuki never creates the note. Obsidian
-  creates a missing note itself, so its templates and plugins (for example
-  Templater) run as the user set them up. How to get Obsidian to create a
-  periodic note for a given date (Daily Notes and Periodic Notes commands or
-  URIs) is researched when this is built.
+- **Obsidian** (`obsidian://` URI, the default): Tasuki never creates the
+  note. Notes open with `obsidian://open?path=<absolute path>` (as the
+  original did). Today's daily note, when missing, opens with
+  `obsidian://daily?vault=<root folder name>`, which creates it with the
+  user's Daily notes template. Obsidian's URI documentation has no action
+  for other dates or periods and does not say what `open` does with a
+  missing file, so that is left to Obsidian (human, 2026-12-07).
 - **Default app** for `.md` files: a missing note is created from the
   period's template first, substituting Obsidian's core template placeholders
   (`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`).
@@ -255,9 +259,11 @@ Opening method (setting):
   note contains a keyword (case-insensitive substring), or the user clicked
   the chore's lamp and chose "Done today" (stored in the app's data folder).
 - Look-back: a configurable number of days of daily notes (default 60).
-- A lamp appears on the right of the bar when days since last done ≥ "show
-  after"; it turns yellow when > "overdue after". Tooltip: `Last done 9 days
-  ago` or `Never done`.
+- A lamp (the chore's name, as in the original) appears on the right of the
+  bar, left of the clock, when days since last done ≥ "show after"; it turns
+  yellow when > "overdue after". Tooltip: `Last done 9 days ago` or `Never
+  done`. Clicking it offers "Done today", or "Not done today after all" to
+  undo a mark made by mistake.
 - Original bugs fixed: chores never done showed `9999 days ago`; 60 days were
   loaded but 64 were searched; the vault path came from an environment
   variable and the app crashed without it.

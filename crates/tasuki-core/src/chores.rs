@@ -16,7 +16,7 @@ pub struct Chore {
     pub keywords: Vec<String>,
     /// The lamp appears once this many days have passed since it was done.
     pub show_after_days: u32,
-    /// The lamp turns red once more than this many days have passed.
+    /// The lamp turns yellow once more than this many days have passed.
     pub overdue_after_days: u32,
 }
 
@@ -51,10 +51,22 @@ impl Default for ChoreSettings {
 }
 
 impl ChoreSettings {
+    /// About ten years of daily notes; more would make every check slow.
+    pub const MAX_LOOKBACK_DAYS: u32 = 3660;
+
     /// Removes chores without a name, duplicates, and chores that would turn
-    /// red before they appear. Returns a message for each.
+    /// yellow before they appear. Returns a message for each.
     pub fn sanitize(&mut self) -> Vec<String> {
         let mut issues = Vec::new();
+        if self.lookback_days > Self::MAX_LOOKBACK_DAYS {
+            issues.push(format!(
+                "lookback_days {} is more than {}; using {}",
+                self.lookback_days,
+                Self::MAX_LOOKBACK_DAYS,
+                Self::MAX_LOOKBACK_DAYS
+            ));
+            self.lookback_days = Self::MAX_LOOKBACK_DAYS;
+        }
         let mut seen = BTreeSet::new();
         self.list.retain(|chore| {
             let name = chore.name.trim();
@@ -129,7 +141,7 @@ pub enum ChoreState {
     Hidden,
     /// Due: a normal lamp.
     Due,
-    /// Overdue or never done: a red lamp.
+    /// Overdue or never done: a yellow lamp.
     Overdue,
 }
 
@@ -142,7 +154,7 @@ pub struct ChoreStatus {
 
 impl ChoreStatus {
     /// Behaviour from: original TodayTaskViewModel.UpdateWarningIndicators
-    /// (shown at "show after" days or more, red at more than "overdue
+    /// (shown at "show after" days or more, highlighted at more than "overdue
     /// after"). Fixes the original's `9999 days ago` for chores never done.
     pub fn new(chore: &Chore, last_done: Option<NaiveDate>, today: NaiveDate) -> Self {
         let days_since = last_done
@@ -190,6 +202,23 @@ impl ChoreHistory {
     /// The dates a chore was marked done (empty if never).
     pub fn dates(&self, chore: &str) -> BTreeSet<NaiveDate> {
         self.done.get(chore).cloned().unwrap_or_default()
+    }
+
+    /// Whether the chore was marked done by hand on `date`.
+    pub fn is_marked(&self, chore: &str, date: NaiveDate) -> bool {
+        self.done
+            .get(chore)
+            .is_some_and(|dates| dates.contains(&date))
+    }
+
+    /// Removes a mark made by hand (for example one clicked by mistake).
+    pub fn unmark(&mut self, chore: &str, date: NaiveDate) {
+        if let Some(dates) = self.done.get_mut(chore) {
+            dates.remove(&date);
+            if dates.is_empty() {
+                self.done.remove(chore);
+            }
+        }
     }
 }
 
@@ -283,7 +312,7 @@ mod tests {
     #[test]
     fn sanitize_drops_bad_chores() {
         let mut settings = ChoreSettings {
-            lookback_days: 60,
+            lookback_days: 99_999,
             list: vec![
                 plants(),
                 Chore::default(),
@@ -300,8 +329,9 @@ mod tests {
             ],
         };
         let issues = settings.sanitize();
-        assert_eq!(issues.len(), 3);
+        assert_eq!(issues.len(), 4);
         assert_eq!(settings.list, vec![plants()]);
+        assert_eq!(settings.lookback_days, ChoreSettings::MAX_LOOKBACK_DAYS);
     }
 
     #[test]
@@ -314,6 +344,11 @@ mod tests {
         assert_eq!(ChoreHistory::from_toml(&text).unwrap(), history);
         assert_eq!(history.dates("Water plants").len(), 2);
         assert!(history.dates("Unknown").is_empty());
+        assert!(history.is_marked("Water plants", date(2026, 12, 1)));
+        history.unmark("Water plants", date(2026, 12, 1));
+        history.unmark("Water plants", date(2026, 12, 7));
+        history.unmark("Unknown", date(2026, 12, 7));
+        assert_eq!(history, ChoreHistory::default());
         assert_eq!(
             ChoreHistory::from_toml("").unwrap(),
             ChoreHistory::default()

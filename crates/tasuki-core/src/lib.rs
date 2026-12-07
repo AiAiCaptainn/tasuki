@@ -13,6 +13,7 @@ pub mod duration;
 pub mod english;
 pub mod moment;
 pub mod notes;
+pub mod obsidian;
 pub mod sessions;
 pub mod tasks;
 pub mod templates;

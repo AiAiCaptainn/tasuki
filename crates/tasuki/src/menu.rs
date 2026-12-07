@@ -66,10 +66,10 @@ pub fn show(owner: HWND, items: &[Item<'_>]) -> Option<u32> {
 }
 
 /// Opens a file with its default app (for example `config.toml` in the
-/// user's text editor).
-pub fn open_file(path: &std::path::Path) {
-    let file = HSTRING::from(path.as_os_str());
-    // SAFETY: asks the shell to open an existing file; no handles are kept.
+/// user's text editor), or a link such as `obsidian://...`.
+pub fn shell_open(target: &std::ffi::OsStr) {
+    let file = HSTRING::from(target);
+    // SAFETY: asks the shell to open a file or link; no handles are kept.
     let result = unsafe {
         windows::Win32::UI::Shell::ShellExecuteW(
             None,
@@ -84,7 +84,7 @@ pub fn open_file(path: &std::path::Path) {
     if result.0 as isize <= 32 {
         tracing::warn!(
             "could not open {} (code {})",
-            path.display(),
+            target.to_string_lossy(),
             result.0 as isize
         );
     }

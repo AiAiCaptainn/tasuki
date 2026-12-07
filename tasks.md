@@ -79,11 +79,17 @@ Built and tested by the human 2026-12-07.
 
 ## Phase 4: notes
 
-- [ ] Watch the current period notes and switch at midnight (6.4).
-- [ ] Current task label; click opens today's note (6.5).
-- [ ] Open-notes flyout: Obsidian creates missing notes; template creation
-      only for the default-app method (6.6).
-- [ ] Chore lamps with tooltips and "Done today" (6.7).
+Built 2026-12-07; needs the human's desktop test.
+
+- [x] Watch the current period notes and switch at midnight (6.4): a
+      background thread polls modification times (current notes every 2 s,
+      older daily notes once a minute), retries locked files.
+- [x] Current task label; click opens today's note (6.5).
+- [x] Open-notes flyout: Obsidian creates missing notes; template creation
+      only for the default-app method (6.6). *(test: what Obsidian does with
+      a missing note other than today's)*
+- [x] Chores on the right with tooltips and "Done today" / undo (6.7);
+      marks saved in `chores-done.toml`.
 
 ## Phase 5: task panel (new)
 

@@ -1,0 +1,98 @@
+//! Opening period notes from the bar (plan.md 6.5 and 6.6).
+
+use crate::menu;
+use chrono::{Local, NaiveDate};
+use std::fs::OpenOptions;
+use std::io::{self, Write};
+use std::path::Path;
+use tasuki_core::notes::{NotesSettings, OpenWith, Period};
+use tasuki_core::obsidian;
+use tasuki_core::templates::fill_template;
+
+/// Opens the period note `offset` periods from the one containing `today`.
+pub fn open(settings: &NotesSettings, period: Period, offset: i32, today: NaiveDate) {
+    let Some(date) = period.shift(today, offset, settings.week_rule) else {
+        tracing::warn!("no {period} note {offset} periods from {today}");
+        return;
+    };
+    let path = match settings.note_path(period, date) {
+        Ok(Some(path)) => path,
+        Ok(None) => return,
+        Err(error) => {
+            tracing::warn!("cannot work out the {period} note: {error}");
+            return;
+        }
+    };
+    match settings.open_with {
+        OpenWith::Obsidian => {
+            let todays_daily = period == Period::Day && offset == 0;
+            let uri = match settings.root.as_deref().and_then(Path::file_name) {
+                // Obsidian's `daily` action creates today's note with the
+                // user's template; Tasuki never creates notes for Obsidian.
+                Some(vault) if todays_daily && !path.exists() => {
+                    obsidian::daily_uri(&vault.to_string_lossy())
+                }
+                _ => obsidian::open_uri(&path),
+            };
+            tracing::info!("opening {uri}");
+            menu::shell_open(uri.as_ref());
+        }
+        OpenWith::DefaultApp => {
+            if let Err(error) = create_from_template(settings, period, date, &path) {
+                tracing::warn!("could not create {}: {error}", path.display());
+                return;
+            }
+            menu::shell_open(path.as_os_str());
+        }
+    }
+}
+
+/// Creates a missing note from the period's template (or empty). An
+/// existing note is never touched.
+fn create_from_template(
+    settings: &NotesSettings,
+    period: Period,
+    date: NaiveDate,
+    path: &Path,
+) -> io::Result<()> {
+    if path.exists() {
+        return Ok(());
+    }
+    let text = match settings.template_path(period) {
+        Ok(Some(template)) => match std::fs::read_to_string(&template) {
+            Ok(template) => {
+                let title = path
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let now = Local::now().time();
+                fill_template(&template, &title, date, now, settings.week_rule)
+            }
+            Err(error) => {
+                tracing::warn!(
+                    "could not read the template {}: {error}; creating an empty note",
+                    template.display()
+                );
+                String::new()
+            }
+        },
+        Ok(None) => String::new(),
+        Err(error) => {
+            tracing::warn!("{period} template: {error}; creating an empty note");
+            String::new()
+        }
+    };
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    // `create_new` fails rather than overwrite a note made meanwhile.
+    match OpenOptions::new().write(true).create_new(true).open(path) {
+        Ok(mut file) => {
+            file.write_all(text.as_bytes())?;
+            tracing::info!("created {}", path.display());
+            Ok(())
+        }
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error),
+    }
+}

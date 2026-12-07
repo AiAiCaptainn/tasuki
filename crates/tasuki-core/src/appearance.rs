@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 pub struct Appearance {
     /// Bar height in logical pixels (scaled by the monitor's DPI).
     pub height: u32,
-    /// Background opacity, 0.0 (clear) to 1.0 (solid).
+    /// Darkness of the background tint, 0.0 (clear) to 1.0 (solid).
     pub opacity: f32,
+    /// Blur what is behind the bar (Windows' acrylic glass).
+    pub blur: bool,
 }
 
 impl Appearance {
@@ -18,11 +20,13 @@ impl Appearance {
 }
 
 impl Default for Appearance {
-    /// Behaviour from: original MainWindow (black at 0.8 opacity).
+    /// Behaviour from: original MainWindow and AppBarHelper2 (40 px high,
+    /// acrylic blur under a dark tint).
     fn default() -> Self {
         Self {
-            height: 28,
-            opacity: 0.8,
+            height: 40,
+            opacity: 0.6,
+            blur: true,
         }
     }
 }
@@ -66,13 +70,15 @@ mod tests {
         let mut a = Appearance {
             height: 4,
             opacity: 1.5,
+            blur: true,
         };
         assert_eq!(a.sanitize().len(), 2);
         assert_eq!(
             a,
             Appearance {
                 height: 16,
-                opacity: 1.0
+                opacity: 1.0,
+                blur: true,
             }
         );
         assert!(a.sanitize().is_empty());

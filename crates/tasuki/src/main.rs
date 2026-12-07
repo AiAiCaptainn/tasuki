@@ -5,6 +5,7 @@
 
 mod app;
 mod appbar;
+mod backdrop;
 mod bar;
 mod fonts;
 mod menu;

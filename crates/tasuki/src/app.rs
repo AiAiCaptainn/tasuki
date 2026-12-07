@@ -1,6 +1,6 @@
 //! The bar window (plan.md sections 5 and 6).
 
-use crate::{appbar, bar, menu, settings_file::SettingsFile};
+use crate::{appbar, backdrop, bar, menu, settings_file::SettingsFile};
 use eframe::egui;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::time::{Duration, Instant};
@@ -17,6 +17,9 @@ pub struct TasukiApp {
     settings: SettingsFile,
     hwnd: Option<HWND>,
     appbar_tried: bool,
+    /// Whether the acrylic blur is on (then the tint comes from Windows,
+    /// not from our background).
+    blurred: bool,
     last_position_check: Instant,
     /// What egui last reported about the window, for diagnostics.
     last_viewport: String,
@@ -30,6 +33,7 @@ impl TasukiApp {
             settings,
             hwnd: None,
             appbar_tried: false,
+            blurred: false,
             last_position_check: Instant::now(),
             last_viewport: String::new(),
         }
@@ -38,6 +42,13 @@ impl TasukiApp {
     fn apply(&mut self, config: Config, issues: Vec<ConfigIssue>) {
         if config.appearance.height != self.config.appearance.height {
             appbar::set_height(config.appearance.height);
+        }
+        let old = self.config.appearance;
+        if (config.appearance.blur, config.appearance.opacity) != (old.blur, old.opacity)
+            && let Some(hwnd) = self.hwnd
+        {
+            self.blurred =
+                backdrop::set_blur(hwnd, config.appearance.blur, config.appearance.opacity);
         }
         self.config = config;
         self.issues = issues;
@@ -91,6 +102,9 @@ impl eframe::App for TasukiApp {
                     if let Err(error) = appbar::register(hwnd, self.config.appearance.height) {
                         tracing::error!("could not dock the bar: {error}");
                     }
+                    backdrop::hide_border(hwnd);
+                    let appearance = self.config.appearance;
+                    self.blurred = backdrop::set_blur(hwnd, appearance.blur, appearance.opacity);
                 }
                 None => tracing::error!("could not get the bar's window handle"),
             }
@@ -129,7 +143,11 @@ impl eframe::App for TasukiApp {
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0, 0.0, 0.0, self.config.appearance.opacity]
+        if self.blurred {
+            [0.0, 0.0, 0.0, 0.0]
+        } else {
+            [0.0, 0.0, 0.0, self.config.appearance.opacity]
+        }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

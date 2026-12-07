@@ -71,6 +71,9 @@ Built 2026-12-07; needs the human's desktop test.
 - [x] Rest, sleep and very-late displays (6.3).
 - [x] Right-click menu: Open settings file (until the settings window in
       phase 6), Reload settings, Quit (6.12).
+- [x] After the human's first look (2026-12-07): no red (yellow instead),
+      40 px default height with text sized to it, wider margins, thin
+      progress lines, acrylic blur, no window border. *(test)*
 
 ## Phase 4: notes
 

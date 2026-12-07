@@ -37,6 +37,8 @@ labels) is user configuration, edited in a settings GUI.
 | 2026-12-07 | One bar, on the **main (primary) monitor** only. |
 | 2026-12-07 | Icons: **Tabler Icons** 3.55.0 (MIT), copied from `../tabler-icons-3.55.0` with their licence. |
 | 2026-12-07 | Missing period notes opened in Obsidian are **created by Obsidian**, not Tasuki, so its template plugins run. |
+| 2026-12-07 | **No red on the bar.** Anything needing attention is yellow, as in the original. |
+| 2026-12-07 | The bar looks like the original's glass: acrylic blur under a dark tint, 40 px high by default, text sized to the bar, no window border. |
 | 2026-12-07 | CI: GitHub Actions, once the repo is published. The agent walks the human through it, as it is their first CI setup. |
 
 ## 3. Technology
@@ -163,7 +165,7 @@ configurable label:
 | --- | --- | --- | --- |
 | Rest | 22:00 to 08:00 | Label replaces the current task; chore lamps hidden | `Resting` |
 | Sleep | 23:45 to 06:00 | Label replaces the session progress | `Sleep time` |
-| Very late | 01:00 to 06:00 | The sleep label turns red | (uses the sleep label) |
+| Very late | 01:00 to 06:00 | The sleep label turns yellow | (uses the sleep label) |
 
 The original's "Off-Duty" is the human's personal flair; they can set it as
 their own label.
@@ -254,7 +256,7 @@ Opening method (setting):
   the chore's lamp and chose "Done today" (stored in the app's data folder).
 - Look-back: a configurable number of days of daily notes (default 60).
 - A lamp appears on the right of the bar when days since last done ≥ "show
-  after"; it turns red when > "overdue after". Tooltip: `Last done 9 days
+  after"; it turns yellow when > "overdue after". Tooltip: `Last done 9 days
   ago` or `Never done`.
 - Original bugs fixed: chores never done showed `9999 days ago`; 60 days were
   loaded but 64 were searched; the vault path came from an environment
@@ -323,7 +325,13 @@ protocol:
 
 An ordinary (non-AppBar) egui window, opened from the bar's right-click menu.
 Pages: Sessions, Day periods, Chores, Notes, Sounds, Appearance (height,
-opacity), Start with Windows, Extensions. Changes are validated, then saved
+tint opacity, blur), Start with Windows, Extensions.
+
+The blur uses `SetWindowCompositionAttribute` (acrylic), looked up at run
+time. It is undocumented, but Windows 11's documented system backdrop goes
+flat while a window is inactive, and the bar never is. If the call is
+missing or refused, the bar paints a plain tint instead. Windows 11's
+accent-coloured window border is turned off for the bar. Changes are validated, then saved
 and applied immediately.
 
 ### 6.12 App menu and startup

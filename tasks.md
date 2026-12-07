@@ -154,8 +154,8 @@ Tasuki).
 
 - [x] README text for people finding the repo on GitHub.
 - [ ] Visual polish, so the bar, panel and settings look less like a
-      programmer's UI (the human's wish, 2026-12-07). First pass built,
-      needs the human's test: theme (`theme.rs`), Segoe UI Variable,
+      programmer's UI (the human's wish, 2026-12-07). First pass tested
+      by the human 2026-12-07 (all settings pages, no line along the top): theme (`theme.rs`), Segoe UI Variable,
       settings window redone with a sidebar, cards, toggle switches and
       icon buttons, an app icon, close button only, the sidebar icon on the
       bar, and caption buttons kept off the bar (`WM_STYLECHANGING`).

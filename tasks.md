@@ -9,8 +9,7 @@ human has tested it (AGENTS.md section 5).
 - [x] Initialise the repo; add AGENTS.md and .gitignore.
 - [x] Write plan.md and tasks.md; settle the first round of open questions.
 - [x] Add LICENSE (MIT) and `.gitattributes`.
-- [ ] Rename the repo folder from `productivity-bar` to `tasuki` (human:
-      close VS Code's hold on the folder first).
+- [x] Rename the repo folder from `productivity-bar` to `tasuki`.
 - [ ] Short README.
 - [ ] Scaffold the Cargo workspace (`tasuki-core`, `tasuki`), edition 2024,
       record the MSRV, add `rustfmt.toml` and clippy settings.
@@ -94,6 +93,7 @@ human has tested it (AGENTS.md section 5).
 - [ ] README with screenshots taken against the dummy vault.
 - [ ] Teach the human how GitHub Actions CI works, then set it up together
       (fmt, clippy, tests on `windows-latest`).
-- [ ] Check the name on crates.io (plan.md open question 1).
+- [ ] Re-check the name is still free on crates.io just before publishing
+      (it was free on 2026-12-07).
 - [ ] Release build and packaging.
 - [ ] Publish to GitHub (human only).

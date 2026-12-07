@@ -33,7 +33,7 @@ labels) is user configuration, edited in a settings GUI.
 | 2026-12-07 | Not transplanted: fitness/walks (and its Google Health API use); community-specific features, which go to a private extension. |
 | 2026-12-07 | Licence: **MIT**. |
 | 2026-12-07 | Extensions run **out of process** and talk newline-delimited JSON (6.10). |
-| 2026-12-07 | Name: **Tasuki**. Executable `tasuki.exe`. |
+| 2026-12-07 | Name: **Tasuki**. Executable `tasuki.exe`. No crate of that name on crates.io (human checked, 2026-12-07); names are only reserved by publishing, so it is re-checked before release. |
 | 2026-12-07 | One bar, on the **main (primary) monitor** only. |
 | 2026-12-07 | Icons: **Tabler Icons** 3.55.0 (MIT), copied from `../tabler-icons-3.55.0` with their licence. |
 | 2026-12-07 | Missing period notes opened in Obsidian are **created by Obsidian**, not Tasuki, so its template plugins run. |
@@ -343,5 +343,4 @@ The source SVGs start with a metadata comment and draw with
 
 ## 9. Open questions
 
-1. Check the `tasuki` name is free on crates.io before the first publish. A
-   web search on 2026-12-07 found no existing project by that name.
+None at present.

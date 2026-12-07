@@ -89,7 +89,7 @@ impl eframe::App for TasukiApp {
                 None => tracing::error!("could not get the bar's window handle"),
             }
         }
-        if self.last_position_check.elapsed() >= Duration::from_secs(2) {
+        if self.last_position_check.elapsed() >= Duration::from_secs(1) {
             self.last_position_check = Instant::now();
             appbar::check_position();
         }

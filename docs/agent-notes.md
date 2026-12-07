@@ -32,6 +32,13 @@ environment and the original that are useful but are not design decisions
   `update`. `Ui::id` is now `scope_id`; `Id::new` is deprecated for
   `Id::unique`. `windows` 0.101: `BOOL` is in `windows::core`.
 
+- Switching the primary monitor off (2026-12-07): Windows **minimises**
+  the bar (window rect -32000,-32000) after the display change, leaving its
+  AppBar space empty. `appbar::check_position` (every second) restores it
+  with `SW_SHOWNOACTIVATE` and re-docks; `SC_MINIMIZE` is refused. When the
+  monitor returns, Windows may also place the bar just below its own space
+  for a moment; the same check re-docks it.
+
 ## Where things are in the original
 
 Paths are relative to the original repo's `CaptainDesktopStatusBar/` project

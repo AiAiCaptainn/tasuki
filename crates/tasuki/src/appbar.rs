@@ -23,11 +23,11 @@ use windows::Win32::UI::Shell::{
     RemoveWindowSubclass, SHAppBarMessage, SetWindowSubclass,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST, IsWindowVisible,
-    RegisterWindowMessageW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_ACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED,
-    WM_ENDSESSION, WM_NCDESTROY, WM_WINDOWPOSCHANGED, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST, IsIconic,
+    IsWindowVisible, RegisterWindowMessageW, SC_MINIMIZE, SIZE_MINIMIZED, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    WM_ACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_NCDESTROY, WM_SIZE,
+    WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, w};
 
@@ -202,10 +202,16 @@ pub fn check_position() {
         let found = GetWindowRect(hwnd, &mut rect).is_ok();
         (visible, found)
     };
-    if !visible {
-        tracing::warn!("the bar was hidden; showing it again");
-        // SAFETY: shows our own window without activating it.
+    // SAFETY: query on our own window.
+    let minimised = unsafe { IsIconic(hwnd).as_bool() };
+    if !visible || minimised {
+        // Windows minimises the bar when its monitor is switched off; a
+        // minimised window sits at -32000 and moving it does not restore it.
+        tracing::warn!(visible, minimised, "the bar was hidden; showing it again");
+        // SAFETY: restores and shows our own window without activating it.
         let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
+        reposition();
+        return;
     }
     if !found {
         return;
@@ -263,8 +269,17 @@ unsafe extern "system" fn subclass_proc(
         return LRESULT(0);
     }
 
+    // The bar is never minimised: refuse, and log who tried.
+    if message == WM_SYSCOMMAND && (wparam.0 & 0xFFF0) as u32 == SC_MINIMIZE {
+        tracing::info!("refused a request to minimise the bar");
+        return LRESULT(0);
+    }
+
     // SAFETY: forwarding the message unchanged to the next handler.
     let result = unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
+    if message == WM_SIZE && wparam.0 as u32 == SIZE_MINIMIZED {
+        tracing::info!("the bar was minimised; it will be restored");
+    }
     match message {
         WM_ACTIVATE | WM_WINDOWPOSCHANGED if REGISTERED.load(Ordering::SeqCst) => {
             // Required of every AppBar by the shell's AppBar contract.

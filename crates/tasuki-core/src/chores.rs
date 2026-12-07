@@ -37,6 +37,9 @@ impl Default for Chore {
 pub struct ChoreSettings {
     /// Days of daily notes searched before today (default 60).
     pub lookback_days: u32,
+    /// Left out of the file when empty: `list = []` would clash with the
+    /// `[[chores.list]]` blocks a user adds below it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub list: Vec<Chore>,
 }
 
@@ -332,6 +335,20 @@ mod tests {
         assert_eq!(issues.len(), 4);
         assert_eq!(settings.list, vec![plants()]);
         assert_eq!(settings.lookback_days, ChoreSettings::MAX_LOOKBACK_DAYS);
+    }
+
+    #[test]
+    fn empty_list_is_left_out_so_users_can_add_blocks() {
+        let text = toml::to_string(&ChoreSettings::default()).unwrap();
+        assert!(!text.contains("list"), "{text}");
+        let added = format!(
+            "{text}
+[[list]]
+name = \"Plants\"
+"
+        );
+        let settings: ChoreSettings = toml::from_str(&added).unwrap();
+        assert_eq!(settings.list.len(), 1);
     }
 
     #[test]

@@ -122,16 +122,36 @@ pub fn hint(text: impl Into<String>) -> RichText {
 
 /// A rounded panel that groups related settings.
 pub fn card<R>(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    const MARGIN: i8 = 16;
+    const BORDER: f32 = 1.0;
+    // The frame adds its margin and border outside the contents, so the
+    // contents get the room left after them. (Taking the full available
+    // width made each card wider than the page, and each card after it
+    // wider again.)
+    let width = (ui.available_width() - 2.0 * (f32::from(MARGIN) + BORDER)).max(0.0);
     egui::Frame::NONE
         .fill(CARD)
-        .stroke(Stroke::new(1.0, CARD_BORDER))
+        .stroke(Stroke::new(BORDER, CARD_BORDER))
         .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::same(16))
+        .inner_margin(Margin::same(MARGIN))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            ui.set_width(width);
             contents(ui)
         })
         .inner
+}
+
+/// A label in a box of a fixed width, aligned within it.
+pub fn fixed_label(ui: &mut egui::Ui, width: f32, text: impl Into<RichText>, align: Align) {
+    let height = ui.text_style_height(&TextStyle::Small);
+    ui.allocate_ui_with_layout(
+        vec2(width, height),
+        Layout::left_to_right(Align::Center).with_main_align(align),
+        |ui| {
+            ui.set_width(width);
+            ui.label(text.into());
+        },
+    );
 }
 
 /// The width of the label column in [`field`] rows.

@@ -240,7 +240,7 @@ impl SettingsWindow {
         let mut builder = ViewportBuilder::default()
             .with_title(TITLE)
             .with_inner_size([900.0, 640.0])
-            .with_min_inner_size([700.0, 460.0])
+            .with_min_inner_size([760.0, 460.0])
             // A settings window has nothing to minimise or maximise for.
             .with_minimize_button(false)
             .with_maximize_button(false);
@@ -329,7 +329,8 @@ impl SettingsWindow {
                             bottom: 28,
                         })
                         .show(ui, |ui| {
-                            ui.set_max_width(MAX_CONTENT_WIDTH);
+                            // Follow the window's width, up to a readable maximum.
+                            ui.set_width(ui.available_width().min(MAX_CONTENT_WIDTH));
                             self.page_contents(ui, today);
                         });
                 });
@@ -541,19 +542,15 @@ impl SettingsWindow {
                 ui.label(RichText::new("That folder does not exist.").color(ATTENTION));
             }
             ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                let import =
-                    ui.add_enabled(root.is_some(), egui::Button::new("Import from Obsidian"));
-                if import.clicked()
-                    && let Some(root) = &root
-                {
-                    self.import_report = import_from_obsidian(notes, root);
-                }
-                ui.label(hint(
-                    "Copies the folders, names and templates from Obsidian's Daily notes and \
-                     Periodic Notes settings.",
-                ));
-            });
+            let import = ui.add_enabled(root.is_some(), egui::Button::new("Import from Obsidian"));
+            if import.clicked()
+                && let Some(root) = &root
+            {
+                self.import_report = import_from_obsidian(notes, root);
+            }
+            ui.label(hint(
+                "Copies the folders, names and templates from Obsidian's Daily notes and                  Periodic Notes settings.",
+            ));
             for line in &self.import_report {
                 ui.label(hint(line));
             }
@@ -923,15 +920,12 @@ fn sessions_page(ui: &mut egui::Ui, sessions: &mut Vec<Session>) {
             let name_width = (ui.available_width() - 2.0 * TIME_WIDTH - 2.0 * button - 5.0 * gap)
                 .clamp(140.0, 360.0);
             ui.horizontal(|ui| {
-                for (text, width) in [
-                    ("Name", name_width),
-                    ("Starts", TIME_WIDTH),
-                    ("Ends", TIME_WIDTH),
+                for (text, width, align) in [
+                    ("Name", name_width, Align::Min),
+                    ("Starts", TIME_WIDTH, Align::Center),
+                    ("Ends", TIME_WIDTH, Align::Center),
                 ] {
-                    ui.add_sized(
-                        [width, 16.0],
-                        egui::Label::new(hint(text).small()).halign(Align::Min),
-                    );
+                    theme::fixed_label(ui, width, hint(text).small(), align);
                 }
             });
             for (index, session) in sessions.iter_mut().enumerate() {
@@ -1046,7 +1040,7 @@ fn sound_file(
         let set = !path.trim().is_empty();
         let button = ui.spacing().interact_size.y;
         let gap = ui.spacing().item_spacing.x;
-        let width = (ui.available_width() - 3.0 * (button + gap)).max(140.0);
+        let width = (ui.available_width() - 3.0 * (button + gap)).max(100.0);
         let (text, colour) = if !set {
             ("No sound".to_owned(), DIM)
         } else if file.is_file() {
@@ -1060,7 +1054,8 @@ fn sound_file(
             .corner_radius(CornerRadius::same(6))
             .inner_margin(Margin::symmetric(8, 0))
             .show(ui, |ui| {
-                ui.set_width(width - 16.0);
+                // Less the frame's margin and border.
+                ui.set_width(width - 18.0);
                 ui.set_height(button - 2.0);
                 ui.add(
                     egui::Label::new(RichText::new(text).color(colour))

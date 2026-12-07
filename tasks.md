@@ -121,7 +121,8 @@ text boxes, note periods as wrapping blocks).
 
 ## Phase 7: remaining transplanted features
 
-Built 2026-12-07; needs the human's desktop test.
+Built and tested by the human 2026-12-07 (sounds with ducking, a real
+session change, the Run entry in Task Manager).
 
 - [x] Session sounds on the communications device (6.9): Media Foundation
       decodes, WASAPI plays; falls back to the default device. Sounds page

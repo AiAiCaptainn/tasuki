@@ -35,7 +35,8 @@ labels) is user configuration, edited in a settings GUI.
 | 2026-12-07 | Extensions run **out of process** and talk newline-delimited JSON (6.10). |
 | 2026-12-07 | Name: **Tasuki**. Executable `tasuki.exe`. |
 | 2026-12-07 | One bar, on the **main (primary) monitor** only. |
-| 2026-12-07 | Icons: **Tabler Icons** (MIT), copied from a local copy of the Tabler Icons release with their licence. |
+| 2026-12-07 | Icons: **Tabler Icons** 3.55.0 (MIT), copied from `../tabler-icons-3.55.0` with their licence. |
+| 2026-12-07 | Missing period notes opened in Obsidian are **created by Obsidian**, not Tasuki, so its template plugins run. |
 | 2026-12-07 | CI: GitHub Actions, once the repo is published. The agent walks the human through it, as it is their first CI setup. |
 
 ## 3. Technology
@@ -208,12 +209,16 @@ Today, This week, This month, This year; Tomorrow, Next week, Next month,
 Next year; Yesterday, Last week, Last month, Last year. Disabled periods are
 left out.
 
-Opening method (setting): the system default app for `.md` files, or an
-Obsidian `obsidian://open?path=...` URI. A missing note is created from the
-period's template first, substituting Obsidian's core template placeholders
-(`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`). Notes that need
-other template plugins (for example Templater) are left for Obsidian to
-create; see open question 1.
+Opening method (setting):
+
+- **Obsidian** (`obsidian://` URI): Tasuki never creates the note. Obsidian
+  creates a missing note itself, so its templates and plugins (for example
+  Templater) run as the user set them up. How to get Obsidian to create a
+  periodic note for a given date (Daily Notes and Periodic Notes commands or
+  URIs) is researched when this is built.
+- **Default app** for `.md` files: a missing note is created from the
+  period's template first, substituting Obsidian's core template placeholders
+  (`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`).
 
 ### 6.7 Chores
 
@@ -306,10 +311,11 @@ and applied immediately.
 
 ### 6.13 Icons
 
-Tabler Icons (MIT, Paweł Kuna), outline style, copied as SVG into
-`assets/icons/` only as each one is used, with Tabler's `LICENSE` beside them
-and an entry in `NOTICE.md`. Source: a local copy of the Tabler Icons
-release (read only; AGENTS.md section 2).
+Tabler Icons 3.55.0 (MIT, Paweł Kuna), outline style, copied as SVG from
+`../tabler-icons-3.55.0/icons/outline/` into `assets/icons/` only as each
+one is used, with Tabler's `LICENSE` beside them and an entry in `NOTICE.md`.
+The source SVGs start with a metadata comment and draw with
+`stroke="currentColor"`; the icon loader sets the colour from the theme.
 
 ## 7. Configuration and data
 
@@ -337,8 +343,5 @@ release (read only; AGENTS.md section 2).
 
 ## 9. Open questions
 
-1. When a period note is missing and the opening method is Obsidian, should
-   Tasuki create it from the template itself, or leave creation to Obsidian
-   (which also runs plugins such as Templater)?
-2. Check the `tasuki` name is free on crates.io before the first publish. A
+1. Check the `tasuki` name is free on crates.io before the first publish. A
    web search on 2026-12-07 found no existing project by that name.

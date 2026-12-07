@@ -58,7 +58,8 @@ human has tested it (AGENTS.md section 5).
 
 - [ ] Watch the current period notes and switch at midnight (6.4).
 - [ ] Current task label; click opens today's note (6.5).
-- [ ] Open-notes flyout with template creation (6.6).
+- [ ] Open-notes flyout: Obsidian creates missing notes; template creation
+      only for the default-app method (6.6).
 - [ ] Chore lamps with tooltips and "Done today" (6.7).
 
 ## Phase 5: task panel (new)
@@ -93,6 +94,6 @@ human has tested it (AGENTS.md section 5).
 - [ ] README with screenshots taken against the dummy vault.
 - [ ] Teach the human how GitHub Actions CI works, then set it up together
       (fmt, clippy, tests on `windows-latest`).
-- [ ] Check the name on crates.io (plan.md open question 2).
+- [ ] Check the name on crates.io (plan.md open question 1).
 - [ ] Release build and packaging.
 - [ ] Publish to GitHub (human only).

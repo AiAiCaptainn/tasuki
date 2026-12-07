@@ -31,10 +31,13 @@ Not transplanted: `WalkNfo.cs` (fitness) and the community-specific files
 (private extension). `PerformanceMonitor.cs` goes to the system monitor
 extension. Never open `client_secret.json`.
 
-## Tabler Icons source
+## Tabler Icons release
 
-Relative to the source folder's root (read only; AGENTS.md section 2):
+`../tabler-icons-3.55.0` (read only; AGENTS.md section 2) is the full
+source release:
 
-- `assets/tabler-icons/outline/*.svg` (about 5,200 icons) and
-  `assets/tabler-icons/filled/`
-- `assets/tabler-icons/LICENSE`: MIT, "Copyright (c) 2020-2026 Paweł Kuna"
+- `icons/outline/*.svg` (5,525 icons) and `icons/filled/*.svg` (1,373).
+- `LICENSE`: MIT, "Copyright (c) 2020-2026 Paweł Kuna".
+- Each SVG starts with a metadata comment (tags, category, version), which
+  `icons/outline/` searches can use to find an icon by meaning. Strip the
+  comment when copying. Icons are 24×24, stroke width 2, `currentColor`.

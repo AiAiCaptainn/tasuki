@@ -93,7 +93,8 @@ Built 2026-12-07; needs the human's desktop test.
 
 ## Phase 5: task panel (new)
 
-Built 2026-12-07; needs the human's desktop test.
+Built 2026-12-07. Human tested opening and docking (no more jumping bar);
+ticking, Escape and closing still to confirm.
 
 - [x] Left-docked AppBar below the top bar, toggled from the button (6.8).
       The AppBar code handles two docks; the top bar keeps the full width.

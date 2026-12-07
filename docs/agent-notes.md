@@ -71,3 +71,18 @@ source release:
 - Each SVG starts with a metadata comment (tags, category, version), which
   `icons/outline/` searches can use to find an icon by meaning. Strip the
   comment when copying. Icons are 24×24, stroke width 2, `currentColor`.
+
+## Windows AppBar and window quirks (learned in phases 3 to 5)
+
+- `SetWindowCompositionAttribute` acrylic replaces winit's blur-behind
+  transparency: extend the DWM frame over the whole window
+  (`DwmExtendFrameIntoClientArea`, -1) and strip `WS_CAPTION`/`WS_SYSMENU`
+  /min/max styles, or the window is opaque black and grows caption buttons.
+- With two AppBars, `ABM_QUERYPOS`/`ABM_SETPOS` trim the top bar beside the
+  left one; the top bar overrides left/right with the monitor's.
+- When the work area changes, Windows shifts docked windows by the new work
+  area's corner. `appbar.rs` corrects moves in `WM_WINDOWPOSCHANGING`.
+- egui does not give native handles of extra viewports; `panel.rs` finds
+  the panel's window by title with `EnumThreadWindows`.
+- Bar positions in `tasuki.log` (debug level) are the quickest way to see
+  who moved what.

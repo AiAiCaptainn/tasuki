@@ -4,7 +4,7 @@
 use crate::{appbar, menu, settings_file::SettingsFile};
 use eframe::egui::{self, Align, Color32, Layout, Sense};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tasuki_core::clock::format_date_time;
 use tasuki_core::config::{Config, ConfigIssue};
 use windows::Win32::Foundation::HWND;
@@ -18,6 +18,9 @@ pub struct TasukiApp {
     settings: SettingsFile,
     hwnd: Option<HWND>,
     appbar_tried: bool,
+    last_position_check: Instant,
+    /// What egui last reported about the window, for diagnostics.
+    last_viewport: String,
 }
 
 impl TasukiApp {
@@ -28,6 +31,8 @@ impl TasukiApp {
             settings,
             hwnd: None,
             appbar_tried: false,
+            last_position_check: Instant::now(),
+            last_viewport: String::new(),
         }
     }
 
@@ -83,6 +88,21 @@ impl eframe::App for TasukiApp {
                 }
                 None => tracing::error!("could not get the bar's window handle"),
             }
+        }
+        if self.last_position_check.elapsed() >= Duration::from_secs(2) {
+            self.last_position_check = Instant::now();
+            appbar::check_position();
+        }
+        let viewport = ctx.input(|input| {
+            let info = input.viewport();
+            format!(
+                "outer {:?}, inner {:?}, scale {:?}, monitor {:?}",
+                info.outer_rect, info.inner_rect, info.native_pixels_per_point, info.monitor_size
+            )
+        });
+        if viewport != self.last_viewport {
+            tracing::debug!("window as egui sees it: {viewport}");
+            self.last_viewport = viewport;
         }
         if let Some((config, issues)) = self.settings.reload_if_changed() {
             self.apply(config, issues);

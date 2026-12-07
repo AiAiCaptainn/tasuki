@@ -6,6 +6,7 @@
 //! `WM_ENDSESSION`. A bar that crashes must not leave reserved space behind.
 
 use std::ffi::c_void;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
@@ -22,10 +23,11 @@ use windows::Win32::UI::Shell::{
     RemoveWindowSubclass, SHAppBarMessage, SetWindowSubclass,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, HWND_TOPMOST, RegisterWindowMessageW,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, WM_ACTIVATE,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_NCDESTROY, WM_WINDOWPOSCHANGED,
-    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST, IsWindowVisible,
+    RegisterWindowMessageW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_ACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_ENDSESSION, WM_NCDESTROY, WM_WINDOWPOSCHANGED, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, w};
 
@@ -36,6 +38,12 @@ static REGISTERED: AtomicBool = AtomicBool::new(false);
 static CALLBACK_MESSAGE: AtomicU32 = AtomicU32::new(0);
 /// Bar height in logical pixels.
 static HEIGHT: AtomicU32 = AtomicU32::new(28);
+/// Whether a full-screen app is open (the bar then stays behind it).
+static FULLSCREEN_APP: AtomicBool = AtomicBool::new(false);
+/// The rectangle the shell last granted, as left, top, right, bottom.
+static GRANTED: Mutex<Option<[i32; 4]>> = Mutex::new(None);
+/// A wrong position already re-docked once, so it is not retried forever.
+static LAST_MISMATCH: Mutex<Option<[i32; 4]>> = Mutex::new(None);
 
 const SUBCLASS_ID: usize = 0x7A5C_0001;
 
@@ -157,9 +165,17 @@ fn reposition() {
             right,
             bottom,
         } = data.rc;
+        let after = if FULLSCREEN_APP.load(Ordering::SeqCst) {
+            HWND_BOTTOM
+        } else {
+            HWND_TOPMOST
+        };
+        if let Ok(mut granted) = GRANTED.lock() {
+            *granted = Some([left, top, right, bottom]);
+        }
         if let Err(error) = SetWindowPos(
             hwnd,
-            Some(HWND_TOPMOST),
+            Some(after),
             left,
             top,
             right - left,
@@ -170,6 +186,49 @@ fn reposition() {
         }
         tracing::debug!(left, top, right, bottom, dpi_y, "bar positioned");
     }
+}
+
+/// Re-docks the bar if something moved or hid it, for example Windows
+/// rearranging windows after a monitor is switched off. Call it regularly.
+pub fn check_position() {
+    if !REGISTERED.load(Ordering::SeqCst) {
+        return;
+    }
+    let hwnd = window();
+    let mut rect = RECT::default();
+    // SAFETY: queries on our own window with a valid out-pointer.
+    let (visible, found) = unsafe {
+        let visible = IsWindowVisible(hwnd).as_bool();
+        let found = GetWindowRect(hwnd, &mut rect).is_ok();
+        (visible, found)
+    };
+    if !visible {
+        tracing::warn!("the bar was hidden; showing it again");
+        // SAFETY: shows our own window without activating it.
+        let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
+    }
+    if !found {
+        return;
+    }
+    let actual = [rect.left, rect.top, rect.right, rect.bottom];
+    let granted = GRANTED.lock().ok().and_then(|granted| *granted);
+    if granted.is_none_or(|granted| granted == actual) {
+        if let Ok(mut last) = LAST_MISMATCH.lock() {
+            *last = None;
+        }
+        return;
+    }
+    let Ok(mut last) = LAST_MISMATCH.lock() else {
+        return;
+    };
+    if *last == Some(actual) {
+        // Already tried once for this exact position; do not loop.
+        return;
+    }
+    *last = Some(actual);
+    drop(last);
+    tracing::info!(?actual, ?granted, "the bar was moved; docking it again");
+    reposition();
 }
 
 /// Handles AppBar notifications and display changes before eframe sees the
@@ -190,11 +249,9 @@ unsafe extern "system" fn subclass_proc(
             ABN_FULLSCREENAPP => {
                 // lParam is non-zero while a full-screen app is open: step
                 // behind it, then come back on top when it closes.
-                let after = if lparam.0 != 0 {
-                    HWND_BOTTOM
-                } else {
-                    HWND_TOPMOST
-                };
+                let opening = lparam.0 != 0;
+                FULLSCREEN_APP.store(opening, Ordering::SeqCst);
+                let after = if opening { HWND_BOTTOM } else { HWND_TOPMOST };
                 let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
                 // SAFETY: z-order change on our own window.
                 if let Err(error) = unsafe { SetWindowPos(hwnd, Some(after), 0, 0, 0, 0, flags) } {
@@ -220,7 +277,17 @@ unsafe extern "system" fn subclass_proc(
             // SAFETY: plain message to the shell.
             unsafe { SHAppBarMessage(kind, &mut data) };
         }
-        WM_DISPLAYCHANGE | WM_DPICHANGED => reposition(),
+        WM_DISPLAYCHANGE | WM_DPICHANGED => {
+            tracing::info!(
+                message = if message == WM_DISPLAYCHANGE {
+                    "display change"
+                } else {
+                    "DPI change"
+                },
+                "re-docking"
+            );
+            reposition();
+        }
         WM_ENDSESSION if wparam.0 != 0 => remove(),
         WM_NCDESTROY => {
             remove();

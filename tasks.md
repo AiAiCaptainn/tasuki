@@ -171,11 +171,11 @@ Tasuki).
       runs `scripts\check.cmd` on Rust 1.99. Extensions stay local only for
       now, so they have no CI.
 - [ ] See the first CI run go green once the repo is on GitHub.
-- [ ] Re-check the name is still free on crates.io just before publishing
-      (it was free on 2026-12-07).
-- [ ] Release build and packaging, including the third-party licence
-      notices of every bundled crate. Built 2026-12-07, waiting on the
-      human's test of the zip: `scripts/package.py` (LTO release build with
+- [x] Re-check the name is still free on crates.io just before publishing
+      (free on 2026-12-07, checked again the same day before publishing).
+- [x] Release build and packaging, including the third-party licence
+      notices of every bundled crate. Zip tested by the human 2026-12-07
+      (runs, icon shows, Start with Windows re-pointed): `scripts/package.py` (LTO release build with
       build paths remapped and checked, zip with README, LICENSE and
       THIRD-PARTY-LICENSES.txt), icon and version details embedded by
       `crates/tasuki/build.rs` without a build crate,

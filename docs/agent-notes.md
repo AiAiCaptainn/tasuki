@@ -35,7 +35,8 @@ environment and the original that are useful but are not design decisions
 - Switching the primary monitor off (2026-12-07): Windows **minimises**
   the bar (window rect -32000,-32000) after the display change, leaving its
   AppBar space empty. `appbar::check_position` (every second) restores it
-  with `SW_SHOWNOACTIVATE` and re-docks; `SC_MINIMIZE` is refused. When the
+  with `SW_SHOWNOACTIVATE` and re-docks; `SC_MINIMIZE` is refused (though
+  Windows minimised it directly, not through `SC_MINIMIZE`). When the
   monitor returns, Windows may also place the bar just below its own space
   for a moment; the same check re-docks it.
 

@@ -40,8 +40,10 @@ human has tested it (AGENTS.md section 5).
 
 Built 2026-12-07. Tested by the human on 2026-12-07: the bar appears and
 docks; right-click > Quit and Ctrl+C both release the space; it steps
-behind full-screen video; it follows display scaling changes. Not yet
-tested: signing out with the bar running, plugging or unplugging monitors.
+behind full-screen video; it follows display scaling changes; after a
+fix (Windows minimised it), it moves to the other screen when the primary
+monitor is switched off and back when it returns. On hold at the human's
+request: signing out with the bar running.
 
 - [x] eframe window: borderless, no taskbar entry, no focus stealing, square
       corners. Per-monitor DPI v2 comes from winit, so no manifest is

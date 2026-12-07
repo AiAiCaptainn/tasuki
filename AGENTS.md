@@ -151,7 +151,7 @@ orders.
   completes.
 - Work in small, reviewable steps. Each commit builds, passes
   `cargo test`, and is clean under `cargo fmt --check` and
-  `cargo clippy -- -D warnings`.
+  `cargo clippy -- -D warnings`. `scripts\check.cmd` runs all three.
 - Commit messages: `type(area): summary` (for example
   `feat(sessions): show progress for the current session`), in English,
   imperative mood.

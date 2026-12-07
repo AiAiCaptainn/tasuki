@@ -7,8 +7,16 @@ environment and the original that are useful but are not design decisions
 ## Environment (2026-12-07)
 
 - Rust toolchain on the machine: rustc / cargo 1.99.1.
-- Git converts LF to CRLF on checkout here (warnings on commit) until a
-  `.gitattributes` is added.
+- rustfmt 1.10.0 and clippy 0.1.99 are installed with the stable
+  toolchain.
+- `.gitattributes` keeps files LF in the repo, except `*.cmd` (CRLF, which
+  batch files need).
+- PowerShell script execution is disabled on this machine, so the check
+  script is a batch file (`scripts\check.cmd`). Do not use
+  `-ExecutionPolicy Bypass`. Run it from Git Bash with
+  `cmd //c "scripts\check.cmd"`.
+- In Git Bash, `\c` inside `sed`/`printf` strings gets turned into control
+  characters. Use the Write/Edit tools for text containing Windows paths.
 
 ## Where things are in the original
 

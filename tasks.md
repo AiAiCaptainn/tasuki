@@ -10,10 +10,14 @@ human has tested it (AGENTS.md section 5).
 - [x] Write plan.md and tasks.md; settle the first round of open questions.
 - [x] Add LICENSE (MIT) and `.gitattributes`.
 - [x] Rename the repo folder from `productivity-bar` to `tasuki`.
-- [ ] Short README.
-- [ ] Scaffold the Cargo workspace (`tasuki-core`, `tasuki`), edition 2024,
+- [x] Short README.
+- [x] Scaffold the Cargo workspace (`tasuki-core`, `tasuki`), edition 2024,
       record the MSRV, add `rustfmt.toml` and clippy settings.
-- [ ] Add a check script that runs fmt, clippy and tests.
+- [x] Add a check script that runs fmt, clippy and tests
+      (`scripts\check.cmd`).
+- [ ] Before adding the first dependency: decide with the human whether the
+      Cargo registry cache stays in the user's Cargo home or moves into the
+      repo (AGENTS.md section 2).
 
 ## Phase 1: core logic (`tasuki-core`, fully unit-tested)
 

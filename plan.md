@@ -41,8 +41,10 @@ labels) is user configuration, edited in a settings GUI.
 
 ## 3. Technology
 
-- Rust stable, edition 2024. MSRV is set to the toolchain in use when the
-  workspace is scaffolded and recorded here.
+- Rust stable, edition 2024, **MSRV 1.99** (`rust-version` in the workspace
+  `Cargo.toml`). Workspace lints deny `unsafe_op_in_unsafe_fn` and warn on
+  `unwrap`/`expect` outside tests and on `unsafe` blocks without a
+  `// SAFETY:` comment.
 - Windows only. Per-monitor DPI awareness v2 via the application manifest.
 
 Proposed dependencies. Each still needs the human's approval at the moment it

@@ -1,0 +1,11 @@
+[package]
+name = "tasuki-core"
+description = "Platform-independent logic for the Tasuki desktop bar."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

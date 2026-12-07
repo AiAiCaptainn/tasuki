@@ -258,7 +258,7 @@ fn reposition(dock: Dock) {
         match dock {
             Dock::Top => {
                 // Full width even while the task panel is docked: the shell
-                // may otherwise narrow the bar to make room for it.
+                // narrows the bar to make room for it otherwise.
                 data.rc.left = info.rcMonitor.left;
                 data.rc.right = info.rcMonitor.right;
                 data.rc.bottom = data.rc.top + (logical * dpi_y).div_ceil(96) as i32;
@@ -266,6 +266,13 @@ fn reposition(dock: Dock) {
             Dock::Left => data.rc.right = data.rc.left + (logical * dpi_x).div_ceil(96) as i32,
         }
         SHAppBarMessage(ABM_SETPOS, &mut data);
+        if dock == Dock::Top {
+            // ABM_SETPOS trims the bar beside the task panel as well; keep
+            // the window full width regardless, or it jumps sideways each
+            // time the panel docks.
+            data.rc.left = info.rcMonitor.left;
+            data.rc.right = info.rcMonitor.right;
+        }
 
         let RECT {
             left,

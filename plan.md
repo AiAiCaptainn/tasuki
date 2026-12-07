@@ -41,19 +41,28 @@ labels) is user configuration, edited in a settings GUI.
 
 ## 3. Technology
 
+- Per-monitor DPI awareness v2 is set by winit (through eframe) at start-up,
+  so no application manifest is needed for it.
+- Menus (the right-click menu, later the notes flyout) are native Win32
+  pop-up menus: egui pop-ups cannot leave the bar's few-pixel-tall window.
 - Rust stable, edition 2024, **MSRV 1.99** (`rust-version` in the workspace
   `Cargo.toml`). Workspace lints deny `unsafe_op_in_unsafe_fn` and warn on
   `unwrap`/`expect` outside tests and on `unsafe` blocks without a
   `// SAFETY:` comment.
-- Windows only. Per-monitor DPI awareness v2 via the application manifest.
+- Windows only.
 
 Dependencies. **Added** ones were approved by the human; the rest are
 proposals that still need approval when they are added (AGENTS.md section
 8), with licences re-checked then. Cargo keeps its registry cache in the
 user's default Cargo home (human, 2026-12-07).
 
-Added (2026-12-07): `chrono` 0.4.45 (clock feature off in `tasuki-core`),
-`serde` 1.0.229, `toml` 1.2.3.
+Added (2026-12-07): `chrono` 0.4.45 (clock feature only in the app),
+`serde` 1.0.229, `toml` 1.2.3, `eframe` 0.38.0 (glow renderer and
+accesskit only; egui's bundled fonts are off and Windows' Segoe UI is
+loaded at run time), `windows` 0.101.0, `raw-window-handle` 0.6,
+`tracing` 0.1.44, `tracing-subscriber` 0.3.23. The full tree (about 150
+crates) is MIT, Apache-2.0, BSD, ISC, Zlib or Unicode-3.0; `self_cell` is
+"Apache-2.0 OR GPL-2.0" and is used under Apache-2.0.
 
 | Crate | Purpose | Licence |
 | --- | --- | --- |
@@ -108,14 +117,19 @@ One implementation, used by both the top bar and the task panel:
   not in the taskbar or Alt+Tab, never steals focus.
 - **Always unregister** (`ABM_REMOVE`): on normal exit, on window close, on
   Ctrl+C, on `WM_ENDSESSION`, and from a panic hook. A crashed bar must not
-  leave reserved space behind.
+  leave reserved space behind. (A process killed outright, for example with
+  Task Manager's End task, gets no chance to clean up; Windows then keeps
+  the space until Explorer restarts.)
+- The positioning request starts from the monitor's full rectangle, not the
+  work area, and AppBar notifications are read from wParam.
 - Always the top edge of the primary monitor (decision 2026-12-07).
 
 Original bugs **not** to carry over: two competing helper classes; the
 window being unregistered through the helper that never registered it; a
 hard-coded 1.5 scale fallback; bar heights that disagree (20 vs 40); a
 "register" call that unregisters when called twice; a leaked delegate
-handle.
+handle; positioning from the work area (which already excludes the bar);
+reading the notification code from lParam instead of wParam.
 
 ## 6. Features
 

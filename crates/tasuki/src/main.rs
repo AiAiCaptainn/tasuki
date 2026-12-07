@@ -1,5 +1,115 @@
 //! Tasuki: a Windows AppBar that keeps the day in view (plan.md).
 
-fn main() {
-    println!("Tasuki {}", env!("CARGO_PKG_VERSION"));
+// Release builds have no console window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod appbar;
+mod fonts;
+mod menu;
+mod settings_file;
+mod startup;
+
+use eframe::egui;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let args = match startup::parse_args(std::env::args_os().skip(1)) {
+        Ok(args) => args,
+        Err(error) => {
+            eprintln!("{error}\n\n{}", startup::USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    if args.help {
+        println!("{}", startup::USAGE);
+        return ExitCode::SUCCESS;
+    }
+    if args.version {
+        println!("Tasuki {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+
+    let data_dir = match startup::data_dir(args.data_dir) {
+        Ok(dir) => dir,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(error) = startup::init_logging(&data_dir) {
+        eprintln!("{error}");
+    }
+    tracing::info!(
+        "Tasuki {} starting with data folder {}",
+        env!("CARGO_PKG_VERSION"),
+        data_dir.display()
+    );
+
+    // Whatever happens, give the reserved screen space back.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        appbar::remove();
+        tracing::error!("panic: {info}");
+        default_hook(info);
+    }));
+    appbar::install_console_handler();
+
+    let _instance = match startup::single_instance(&data_dir) {
+        Ok(Some(guard)) => guard,
+        Ok(None) => {
+            tracing::info!("Tasuki is already running for this data folder; exiting");
+            return ExitCode::SUCCESS;
+        }
+        Err(error) => {
+            tracing::error!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let fonts = match fonts::system_fonts() {
+        Ok(fonts) => fonts,
+        Err(error) => {
+            tracing::error!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let (settings, config, issues) = settings_file::SettingsFile::open(&data_dir);
+    let height = config.appearance.height as f32;
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Tasuki")
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_always_on_top()
+            .with_taskbar(false)
+            .with_resizable(false)
+            .with_active(false)
+            .with_position([0.0, 0.0])
+            .with_inner_size([1024.0, height]),
+        renderer: eframe::Renderer::Glow,
+        ..Default::default()
+    };
+
+    let result = eframe::run_native(
+        "Tasuki",
+        options,
+        Box::new(move |cc| {
+            cc.egui_ctx.set_fonts(fonts);
+            cc.egui_ctx.set_visuals(egui::Visuals::dark());
+            Ok(Box::new(app::TasukiApp::new(settings, config, issues)))
+        }),
+    );
+    appbar::remove();
+    match result {
+        Ok(()) => {
+            tracing::info!("Tasuki stopped");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            tracing::error!("Tasuki stopped with an error: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }

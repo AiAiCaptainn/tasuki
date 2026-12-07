@@ -4,6 +4,7 @@
 //! Nothing here touches Win32, the GUI or the clock: callers pass "now" in,
 //! so every rule can be unit-tested (plan.md section 4).
 
+pub mod appearance;
 pub mod chores;
 pub mod clock;
 pub mod config;

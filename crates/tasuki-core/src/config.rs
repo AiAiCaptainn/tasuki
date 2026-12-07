@@ -4,6 +4,7 @@
 //! is replaced or repaired, and each problem is reported as a
 //! [`ConfigIssue`] for the UI to show.
 
+use crate::appearance::Appearance;
 use crate::chores::ChoreSettings;
 use crate::clock::ClockStyle;
 use crate::day_periods::DayPeriods;
@@ -14,9 +15,10 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// All user settings.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    pub appearance: Appearance,
     pub clock: ClockStyle,
     pub day_periods: DayPeriods,
     pub notes: NotesSettings,
@@ -27,6 +29,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            appearance: Appearance::default(),
             clock: ClockStyle::default(),
             day_periods: DayPeriods::default(),
             notes: NotesSettings::default(),
@@ -59,7 +62,14 @@ impl fmt::Display for ConfigIssue {
     }
 }
 
-const SECTIONS: [&str; 5] = ["clock", "day_periods", "notes", "chores", "sessions"];
+const SECTIONS: [&str; 6] = [
+    "appearance",
+    "clock",
+    "day_periods",
+    "notes",
+    "chores",
+    "sessions",
+];
 
 impl Config {
     /// Reads `config.toml` text. Problems are reported, never fatal.
@@ -85,6 +95,7 @@ impl Config {
 
         let defaults = Self::default();
         let mut config = Self {
+            appearance: section(&table, "appearance", defaults.appearance, &mut issues),
             clock: section(&table, "clock", defaults.clock, &mut issues),
             day_periods: section(&table, "day_periods", defaults.day_periods, &mut issues),
             notes: section(&table, "notes", defaults.notes, &mut issues),
@@ -98,6 +109,9 @@ impl Config {
     /// Repairs settings that were read but do not make sense.
     pub fn sanitize(&mut self) -> Vec<ConfigIssue> {
         let mut issues = Vec::new();
+        for message in self.appearance.sanitize() {
+            issues.push(ConfigIssue::new("appearance", message));
+        }
         if let Err(errors) = sessions::validate(&self.sessions) {
             for error in errors {
                 issues.push(ConfigIssue::new("sessions", error.to_string()));

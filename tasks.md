@@ -38,15 +38,26 @@ human has tested it (AGENTS.md section 5).
 
 ## Phase 2: platform shell (`tasuki`)
 
-- [ ] eframe window: borderless, no taskbar entry, no focus stealing, square
-      corners, manifest with per-monitor DPI v2.
-- [ ] AppBar register, position and unregister on the primary monitor (5).
-- [ ] Handle position, state, full-screen, display and DPI changes (5).
-- [ ] Guaranteed unregister: exit, close, Ctrl+C, end session, panic (5).
-- [ ] `--data-dir`, config loading and reload, logging.
-- [ ] Single instance.
+Built and run once by the agent on 2026-12-07 (docked, closed, space
+released). Items marked *(test)* still need the human's desktop test.
+
+- [x] eframe window: borderless, no taskbar entry, no focus stealing, square
+      corners. Per-monitor DPI v2 comes from winit, so no manifest is
+      needed. *(test)*
+- [x] AppBar register, position and unregister on the primary monitor (5).
+      *(test)*
+- [x] Handle position, state, full-screen, display and DPI changes (5).
+      *(test: change scaling, plug or unplug a monitor, play a full-screen
+      video)*
+- [x] Guaranteed unregister: exit, close, Ctrl+C, end session, panic (5).
+      *(test: right-click > Quit; Ctrl+C in the console; sign out)*
+- [x] `--data-dir`, config loading, reload on change and from the menu,
+      logging to `tasuki.log`.
+- [x] Single instance per data folder.
+- [x] Native right-click menu: Reload settings, Quit. *(test)*
 - [ ] Icon loading; copy the first Tabler icons, LICENSE and NOTICE.md
-      (6.13).
+      (6.13). Moved to phase 3, where the first icon (the task panel button)
+      is needed; it needs an SVG library, to be approved then.
 
 ## Phase 3: top bar
 
@@ -54,7 +65,7 @@ human has tested it (AGENTS.md section 5).
 - [ ] Date and time (6.1).
 - [ ] Session progress, current session and time left (6.2).
 - [ ] Rest, sleep and very-late displays (6.3).
-- [ ] Right-click menu: Settings, Reload, Quit (6.12).
+- [ ] Right-click menu: add Settings (Reload and Quit exist) (6.12).
 
 ## Phase 4: notes
 
@@ -99,5 +110,6 @@ human has tested it (AGENTS.md section 5).
       (fmt, clippy, tests on `windows-latest`).
 - [ ] Re-check the name is still free on crates.io just before publishing
       (it was free on 2026-12-07).
-- [ ] Release build and packaging.
+- [ ] Release build and packaging, including the third-party licence
+      notices of every bundled crate.
 - [ ] Publish to GitHub (human only).

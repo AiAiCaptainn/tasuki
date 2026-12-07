@@ -18,6 +18,20 @@ environment and the original that are useful but are not design decisions
 - In Git Bash, `\c` inside `sed`/`printf` strings gets turned into control
   characters. Use the Write/Edit tools for text containing Windows paths.
 
+## Running the bar (development)
+
+- `cargo run -p tasuki -- --data-dir dev-data` (git-ignored folder). Tell
+  the human first (AGENTS.md section 5).
+- Stop it gracefully with `taskkill //PID <pid>` from Git Bash (no `/F`):
+  that sends WM_CLOSE, so the AppBar is removed. Never kill it with `/F`,
+  which leaves the reserved space behind until Explorer restarts.
+- The log is `dev-data/tasuki.log` (debug level in debug builds).
+- On 2026-12-07 the human's desktop already had a 50 px AppBar at the top
+  (probably the original bar); Tasuki stacked below it at 125% scaling.
+- eframe 0.38: `App::ui(&mut self, ui, frame)` plus optional `logic`; no
+  `update`. `Ui::id` is now `scope_id`; `Id::new` is deprecated for
+  `Id::unique`. `windows` 0.101: `BOOL` is in `windows::core`.
+
 ## Where things are in the original
 
 Paths are relative to the original repo's `CaptainDesktopStatusBar/` project

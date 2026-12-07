@@ -9,6 +9,12 @@ publish.workspace = true
 
 [dependencies]
 tasuki-core.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+eframe.workspace = true
+raw-window-handle.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+windows.workspace = true
 
 [lints]
 workspace = true

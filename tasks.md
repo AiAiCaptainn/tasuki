@@ -152,7 +152,10 @@ Tasuki).
 
 ## Phase 9: release (human-led)
 
-- [ ] README with screenshots taken against the dummy vault.
+- [x] README text for people finding the repo on GitHub.
+- [ ] Visual polish, so the bar, panel and settings look less like a
+      programmer's UI (the human's wish, 2026-12-07).
+- [ ] README screenshots taken against the dummy vault, after the polish.
 - [x] Teach the human how GitHub Actions CI works, then set it up together
       (fmt, clippy, tests on `windows-latest`): `.github/workflows/ci.yml`
       runs `scripts\check.cmd` on Rust 1.99. Extensions stay local only for

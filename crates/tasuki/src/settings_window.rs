@@ -471,7 +471,7 @@ impl SettingsWindow {
             ui.push_id(("chore", index), |ui| {
                 card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                        let reserve = theme::room_for_icon_buttons(ui, 1);
                         flexible_text(ui, &mut chore.name, "name", reserve);
                         if icon_button(ui, icons::remove(), "Remove this chore").clicked() {
                             remove = Some(index);
@@ -524,7 +524,7 @@ impl SettingsWindow {
                     .as_ref()
                     .map(|root| root.display().to_string())
                     .unwrap_or_default();
-                let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                let reserve = theme::room_for_icon_buttons(ui, 1);
                 if flexible_text(ui, &mut text, "for example D:\\Notes", reserve).changed() {
                     let text = text.trim();
                     notes.root = (!text.is_empty()).then(|| PathBuf::from(text));
@@ -592,7 +592,7 @@ impl SettingsWindow {
                     let note = notes.period_mut(period);
                     ui.add_space(2.0);
                     field(ui, "Folder", |ui| {
-                        let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                        let reserve = theme::room_for_icon_buttons(ui, 1);
                         flexible_text(ui, &mut note.folder, "the notes folder itself", reserve);
                         if icon_button(ui, icons::folder(), "Choose a folder").clicked()
                             && let Some(root) = &root
@@ -607,7 +607,7 @@ impl SettingsWindow {
                         ui.label(hint("date format"));
                     });
                     field(ui, "Template", |ui| {
-                        let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                        let reserve = theme::room_for_icon_buttons(ui, 1);
                         flexible_text(ui, &mut note.template, "none", reserve);
                         if icon_button(ui, icons::folder(), "Choose a template note").clicked()
                             && let Some(root) = &root
@@ -762,7 +762,7 @@ impl SettingsWindow {
                         });
                     });
                     field(ui, "Program", |ui| {
-                        let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                        let reserve = theme::room_for_icon_buttons(ui, 1);
                         flexible_text(ui, &mut extension.program, "path to the program", reserve);
                         if icon_button(ui, icons::folder(), "Choose the program").clicked() {
                             let start = program.parent().filter(|dir| dir.is_dir());
@@ -915,10 +915,11 @@ fn sessions_page(ui: &mut egui::Ui, sessions: &mut Vec<Session>) {
     let mut action = None;
     if !sessions.is_empty() {
         card(ui, |ui| {
-            let button = ui.spacing().interact_size.y;
             let gap = ui.spacing().item_spacing.x;
-            let name_width = (ui.available_width() - 2.0 * TIME_WIDTH - 2.0 * button - 5.0 * gap)
-                .clamp(140.0, 360.0);
+            let name_width = (ui.available_width()
+                - 2.0 * (TIME_WIDTH + gap)
+                - theme::room_for_icon_buttons(ui, 2))
+            .clamp(140.0, 360.0);
             ui.horizontal(|ui| {
                 for (text, width, align) in [
                     ("Name", name_width, Align::Min),
@@ -1039,8 +1040,7 @@ fn sound_file(
         let file = PathBuf::from(path.trim());
         let set = !path.trim().is_empty();
         let button = ui.spacing().interact_size.y;
-        let gap = ui.spacing().item_spacing.x;
-        let width = (ui.available_width() - 3.0 * (button + gap)).max(100.0);
+        let width = (ui.available_width() - theme::room_for_icon_buttons(ui, 3)).max(100.0);
         let (text, colour) = if !set {
             ("No sound".to_owned(), DIM)
         } else if file.is_file() {

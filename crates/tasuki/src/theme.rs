@@ -244,15 +244,35 @@ fn lerp_colour(from: Color32, to: Color32, t: f32) -> Color32 {
 pub fn icon(source: ImageSource<'static>, colour: Color32) -> egui::Image<'static> {
     egui::Image::new(source)
         .tint(colour)
-        .fit_to_exact_size(Vec2::splat(16.0))
+        .fit_to_exact_size(Vec2::splat(ICON_SIZE))
 }
 
+const ICON_SIZE: f32 = 16.0;
+
 /// A small square button showing only an icon.
+///
+/// It is exactly [`icon_button_width`] wide: rows leave that much room for
+/// it, and a wider button would push past the edge of its card.
 pub fn icon_button(ui: &mut egui::Ui, source: ImageSource<'static>, tooltip: &str) -> Response {
-    let height = ui.spacing().interact_size.y;
+    let size = icon_button_width(ui);
     let colour = if ui.is_enabled() { TEXT } else { DIM };
-    ui.add(egui::Button::image(icon(source, colour)).min_size(vec2(height, height)))
-        .on_hover_text(tooltip)
+    let padding = ((size - ICON_SIZE) / 2.0).max(0.0);
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = vec2(padding, padding);
+        ui.add(egui::Button::image(icon(source, colour)).min_size(vec2(size, size)))
+    })
+    .inner
+    .on_hover_text(tooltip)
+}
+
+/// The width (and height) of an [`icon_button`].
+pub fn icon_button_width(ui: &egui::Ui) -> f32 {
+    ui.spacing().interact_size.y
+}
+
+/// The room to leave in a row for `count` icon buttons after a box.
+pub fn room_for_icon_buttons(ui: &egui::Ui, count: usize) -> f32 {
+    count as f32 * (icon_button_width(ui) + ui.spacing().item_spacing.x)
 }
 
 /// A button with an icon before its text.

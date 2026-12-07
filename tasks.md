@@ -183,3 +183,14 @@ Tasuki).
       `cargo run --example make_icon` remakes `assets/tasuki.ico`. A zip,
       not an installer, for the first release.
 - [x] Publish to GitHub (human only): published 2026-12-07.
+
+## Wishlist for v1 (the human, 2026-12-07)
+
+Not started; to be planned in plan.md when work resumes.
+
+- [ ] Add tasks from the task panel, written back to the note.
+- [ ] Rearrange tasks from the task panel, written back to the note.
+- [ ] Choose a custom font in the settings.
+- [ ] An installer and auto-updater (v0.1.0 shipped as a zip).
+- [ ] README: replace "There are no downloads yet" with a link to the
+      Releases page (v0.1.0 is published there).

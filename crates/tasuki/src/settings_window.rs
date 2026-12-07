@@ -489,90 +489,90 @@ impl SettingsWindow {
         );
 
         ui.add_space(10.0);
-        Grid::new("periods")
-            .num_columns(4)
-            .spacing([12.0, 8.0])
-            .show(ui, |ui| {
-                ui.label("");
-                ui.label("Folder");
-                ui.label("Name format (Moment.js)");
-                ui.label("Template");
-                ui.end_row();
-                for period in Period::ALL {
-                    let note = notes.period_mut(period);
-                    ui.checkbox(&mut note.enabled, period_name(period));
-                    ui.add_enabled_ui(note.enabled, |ui| {
-                        ui.horizontal(|ui| {
-                            text_box(ui, &mut note.folder, 170.0, "top folder");
-                            if ui
-                                .small_button("…")
-                                .on_hover_text("Choose a folder")
-                                .clicked()
-                                && let Some(root) = &root
-                                && let Some(folder) = dialogs::pick(
-                                    owner,
-                                    Pick::Folder,
-                                    Some(&root.join(&note.folder)),
-                                )
-                            {
-                                match dialogs::relative_to(root, &folder) {
-                                    Some(relative) => note.folder = relative,
-                                    None => tracing::info!(
-                                        "{} is outside the notes folder",
-                                        folder.display()
-                                    ),
-                                }
+        // One block per period: the fields wrap in a narrow window, and the
+        // long "Current note" line does not widen a column.
+        for period in Period::ALL {
+            ui.add_space(8.0);
+            let note = notes.period_mut(period);
+            ui.checkbox(
+                &mut note.enabled,
+                RichText::new(period_name(period)).strong(),
+            );
+            ui.indent(("period", period_name(period)), |ui| {
+                ui.add_enabled_ui(note.enabled, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        ui.label("Folder");
+                        text_box(ui, &mut note.folder, 170.0, "top folder");
+                        if ui
+                            .small_button("…")
+                            .on_hover_text("Choose a folder")
+                            .clicked()
+                            && let Some(root) = &root
+                            && let Some(folder) =
+                                dialogs::pick(owner, Pick::Folder, Some(&root.join(&note.folder)))
+                        {
+                            match dialogs::relative_to(root, &folder) {
+                                Some(relative) => note.folder = relative,
+                                None => tracing::info!(
+                                    "{} is outside the notes folder",
+                                    folder.display()
+                                ),
                             }
-                        });
-                    });
-                    ui.add_enabled_ui(note.enabled, |ui| text_box(ui, &mut note.format, 170.0, ""));
-                    ui.add_enabled_ui(note.enabled, |ui| {
-                        ui.horizontal(|ui| {
-                            text_box(ui, &mut note.template, 170.0, "none");
-                            if ui
-                                .small_button("…")
-                                .on_hover_text("Choose a template note")
-                                .clicked()
-                                && let Some(root) = &root
-                                && let Some(file) = dialogs::pick(owner, Pick::Note, Some(root))
-                            {
-                                match dialogs::relative_to(root, &file) {
-                                    Some(relative) => note.template = relative,
-                                    None => tracing::info!(
-                                        "{} is outside the notes folder",
-                                        file.display()
-                                    ),
-                                }
-                            }
-                        });
-                    });
-                    ui.end_row();
-                    ui.label("");
-                    let preview = match notes.note_path(period, today) {
-                        Ok(Some(path)) => {
-                            let shown = root
-                                .as_deref()
-                                .and_then(|root| dialogs::relative_to(root, &path))
-                                .unwrap_or_else(|| path.display().to_string());
-                            let exists = if path.exists() {
-                                ""
-                            } else {
-                                " (not created yet)"
-                            };
-                            RichText::new(format!("Current note: {shown}{exists}")).color(DIM)
                         }
-                        Ok(None) => RichText::new(if root.is_none() {
-                            "Set the notes folder first."
-                        } else {
-                            "Off."
-                        })
-                        .color(DIM),
-                        Err(error) => RichText::new(error.to_string()).color(ATTENTION),
-                    };
-                    ui.label(preview);
-                    ui.end_row();
-                }
+                        ui.add_space(8.0);
+                        ui.label("Name format");
+                        text_box(ui, &mut note.format, 150.0, "");
+                        ui.add_space(8.0);
+                        ui.label("Template");
+                        text_box(ui, &mut note.template, 170.0, "none");
+                        if ui
+                            .small_button("…")
+                            .on_hover_text("Choose a template note")
+                            .clicked()
+                            && let Some(root) = &root
+                            && let Some(file) = dialogs::pick(owner, Pick::Note, Some(root))
+                        {
+                            match dialogs::relative_to(root, &file) {
+                                Some(relative) => note.template = relative,
+                                None => {
+                                    tracing::info!("{} is outside the notes folder", file.display())
+                                }
+                            }
+                        }
+                    });
+                });
             });
+            let preview = match notes.note_path(period, today) {
+                Ok(Some(path)) => {
+                    let shown = root
+                        .as_deref()
+                        .and_then(|root| dialogs::relative_to(root, &path))
+                        .unwrap_or_else(|| path.display().to_string());
+                    let exists = if path.exists() {
+                        ""
+                    } else {
+                        " (not created yet)"
+                    };
+                    RichText::new(format!("Current note: {shown}{exists}")).color(DIM)
+                }
+                Ok(None) => RichText::new(if root.is_none() {
+                    "Set the notes folder first."
+                } else {
+                    "Off."
+                })
+                .color(DIM),
+                Err(error) => RichText::new(error.to_string()).color(ATTENTION),
+            };
+            ui.indent(("preview", period_name(period)), |ui| ui.label(preview));
+        }
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(
+                "Name formats use Moment.js tokens, as in Obsidian; `/` makes subfolders.",
+            )
+            .color(DIM),
+        );
     }
 
     fn appearance_page(&mut self, ui: &mut egui::Ui) {

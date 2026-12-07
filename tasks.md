@@ -159,7 +159,7 @@ Tasuki).
       settings window redone with a sidebar, cards, toggle switches and
       icon buttons, an app icon, close button only, the sidebar icon on the
       bar, and caption buttons kept off the bar (`WM_STYLECHANGING`).
-      Second pass built, needs the human's test: dark right-click menu,
+      Second pass tested by the human 2026-12-07: dark right-click menu,
       task panel (semibold headings, "3 of 7" counts, accent checkboxes,
       text wrapping under itself, quieter missing notes), and pills for the
       session, chores and extension items on the bar, with dimmed arrows in

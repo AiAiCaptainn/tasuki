@@ -60,15 +60,28 @@ impl SettingsFile {
         Some(self.read())
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
     /// Reads the file again now (the menu's "Reload settings").
     pub fn reload_now(&mut self) -> (Config, Vec<ConfigIssue>) {
         tracing::info!("reloading settings");
         self.last_check = Instant::now();
         self.read()
+    }
+
+    /// Writes `config` (from the settings window), through a temporary file
+    /// so a crash never leaves half a file. Comments in a hand-edited file
+    /// are not kept.
+    pub fn save(&mut self, config: &Config) -> Result<(), String> {
+        let text = config
+            .to_toml()
+            .map_err(|error| format!("could not write the settings: {error}"))?;
+        let temporary = self.path.with_extension("toml.new");
+        std::fs::write(&temporary, format!("{HEADER}\n{text}"))
+            .and_then(|()| std::fs::rename(&temporary, &self.path))
+            .map_err(|error| format!("could not save {}: {error}", self.path.display()))?;
+        // Our own change: no need to read it back.
+        self.modified = modified(&self.path);
+        tracing::info!("settings saved");
+        Ok(())
     }
 
     fn read(&mut self) -> (Config, Vec<ConfigIssue>) {

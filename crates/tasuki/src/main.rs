@@ -7,6 +7,7 @@ mod app;
 mod appbar;
 mod backdrop;
 mod bar;
+mod dialogs;
 mod fonts;
 mod history_file;
 mod menu;
@@ -14,6 +15,7 @@ mod note_open;
 mod notes_watch;
 mod panel;
 mod settings_file;
+mod settings_window;
 mod startup;
 mod task_write;
 

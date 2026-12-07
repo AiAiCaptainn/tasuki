@@ -1,0 +1,8 @@
+{
+  "showGettingStartedBanner": false,
+  "daily": { "enabled": false, "folder": "", "format": "", "template": "" },
+  "weekly": { "enabled": true, "folder": "Periodic/Weekly", "format": "gggg-[W]ww", "template": "" },
+  "monthly": { "enabled": true, "folder": "Periodic/Monthly/", "format": "YYYY-MM", "template": "" },
+  "quarterly": { "enabled": false, "folder": "", "format": "", "template": "" },
+  "yearly": { "enabled": true, "folder": "Periodic/Yearly", "format": "YYYY", "template": "" }
+}

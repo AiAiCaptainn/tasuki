@@ -3,6 +3,7 @@
 use crate::history_file::HistoryFile;
 use crate::notes_watch::{NotesWatch, Snapshot};
 use crate::panel::TaskPanel;
+use crate::settings_window::SettingsWindow;
 use crate::{appbar, backdrop, bar, menu, note_open, settings_file::SettingsFile, task_write};
 use eframe::egui;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -13,7 +14,7 @@ use tasuki_core::config::{Config, ConfigIssue};
 use tasuki_core::notes::{NOTE_MENU, Period};
 use windows::Win32::Foundation::HWND;
 
-const MENU_OPEN_SETTINGS: u32 = 1;
+const MENU_SETTINGS: u32 = 1;
 const MENU_RELOAD: u32 = 2;
 const MENU_QUIT: u32 = 3;
 /// Open-notes menu ids: this base plus the entry's index in `NOTE_MENU`.
@@ -37,6 +38,7 @@ pub struct TasukiApp {
     history: ChoreHistory,
     history_file: HistoryFile,
     panel: TaskPanel,
+    settings_window: SettingsWindow,
 }
 
 impl TasukiApp {
@@ -59,6 +61,7 @@ impl TasukiApp {
             history,
             history_file,
             panel: TaskPanel::new(),
+            settings_window: SettingsWindow::new(&config),
             config,
             issues,
             settings,
@@ -85,6 +88,7 @@ impl TasukiApp {
             self.notes
                 .set_settings(config.notes.clone(), config.chores.clone());
         }
+        self.settings_window.settings_reloaded(&config);
         if config.task_panel.width != self.config.task_panel.width {
             self.panel.set_width(config.task_panel.width);
         }
@@ -152,8 +156,8 @@ impl TasukiApp {
         let Some(hwnd) = self.hwnd else { return };
         let items = [
             menu::Item::Command {
-                id: MENU_OPEN_SETTINGS,
-                label: "Open settings file",
+                id: MENU_SETTINGS,
+                label: "Settings",
             },
             menu::Item::Command {
                 id: MENU_RELOAD,
@@ -166,9 +170,7 @@ impl TasukiApp {
             },
         ];
         match menu::show(hwnd, &items) {
-            // Until the settings window exists (phase 6), open the file in
-            // the user's editor; changes are picked up when it is saved.
-            Some(MENU_OPEN_SETTINGS) => menu::shell_open(self.settings.path().as_os_str()),
+            Some(MENU_SETTINGS) => self.settings_window.open(&self.config),
             Some(MENU_RELOAD) => {
                 let (config, issues) = self.settings.reload_now();
                 self.apply(config, issues);
@@ -261,6 +263,15 @@ impl eframe::App for TasukiApp {
         }
         if panel.close {
             self.panel.close();
+        }
+
+        if let Some(config) = self.settings_window.show(ui.ctx(), today) {
+            let result = self.settings.save(&config);
+            let saved = result.is_ok();
+            self.settings_window.save_result(result);
+            if saved {
+                self.apply(config, Vec::new());
+            }
         }
         if actions.task_panel_clicked {
             self.panel.toggle();

@@ -202,9 +202,12 @@ week 1 contains 1 January). `W`/`GGGG` are ISO weeks.
 **Import from Obsidian** (button in settings): reads the vault's Daily Notes
 settings (`.obsidian/daily-notes.json`) and, if present, the Periodic Notes
 plugin settings (`.obsidian/plugins/periodic-notes/data.json`), and fills in
-folder, format and template for each period. The settings' exact JSON shape
-is checked against the plugins' documentation when this is built. This reads
-the user's vault at runtime, which is the app's access, not the agent's.
+folder, format and template for each period. Neither file is documented, so
+both are read field by field and anything unexpected is skipped (see
+`obsidian_import.rs` for the shapes handled: Periodic Notes 0.x and its
+1.x calendar sets). Periodic Notes wins for daily notes only when it has
+them turned on. This reads the user's vault at runtime, which is the app's
+access, not the agent's.
 
 Reading notes: files are read with sharing that tolerates the editor writing
 at the same time, retried with back-off on lock errors, and re-read after a
@@ -347,7 +350,12 @@ accent-coloured window border is turned off for the bar. The acrylic replaces
 the blur-behind setting winit uses for transparency, so the window frame is
 extended over the whole bar (and the caption-button styles removed, or
 Windows draws minimise, maximise and close on it). Changes are validated, then saved
-and applied immediately.
+and applied immediately: the window edits a copy, and saves it 0.6 s after
+the last edit (or when closed) if `Config::sanitize` finds nothing wrong.
+Problems are listed in yellow on their page, and the page's name turns
+yellow. Saving rewrites `config.toml`, so comments in a hand-edited file
+are not kept. Sounds, Start with Windows and Extensions pages come with
+those features (phases 7 and 8).
 
 ### 6.12 App menu and startup
 

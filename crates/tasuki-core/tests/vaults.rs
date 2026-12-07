@@ -130,3 +130,35 @@ fn chores_from_daily_notes() {
         assert_eq!(status.state, ChoreState::Overdue);
     }
 }
+
+/// Importing each vault's `.obsidian` settings finds every existing note.
+#[test]
+fn import_from_obsidian_finds_the_notes() {
+    use tasuki_core::obsidian_import::{DAILY_NOTES_FILE, PERIODIC_NOTES_FILE, import};
+
+    for (vault, week_rule) in [
+        ("vault-separate", WeekRule::MOMENT_ENGLISH),
+        ("vault-single", WeekRule::ISO),
+    ] {
+        let root = fixtures().join(vault);
+        let mut settings = NotesSettings {
+            root: Some(root.clone()),
+            week_rule,
+            ..NotesSettings::default()
+        };
+        let daily = std::fs::read_to_string(root.join(DAILY_NOTES_FILE)).ok();
+        let periodic = std::fs::read_to_string(root.join(PERIODIC_NOTES_FILE)).ok();
+        let report = import(&mut settings, daily.as_deref(), periodic.as_deref());
+        assert!(report.found_anything, "{vault}: {report:?}");
+        assert!(settings.day.enabled, "{vault}");
+        // vault-separate: Periodic Notes has daily notes off, so the Daily
+        // notes core plugin's settings are used for them.
+        for period in Period::ALL {
+            assert!(
+                read(&settings, period, today()).is_some(),
+                "{vault}: no {period} note at {:?}",
+                settings.note_path(period, today())
+            );
+        }
+    }
+}

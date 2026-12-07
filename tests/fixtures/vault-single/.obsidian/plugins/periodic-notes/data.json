@@ -1,0 +1,12 @@
+{
+  "activeCalendarSet": "default",
+  "calendarSets": [
+    {
+      "id": "default",
+      "day": { "enabled": true, "folder": "Journal", "format": "YYYY-MM-DD", "openAtStartup": false },
+      "week": { "enabled": true, "folder": "Journal", "format": "GGGG-[W]WW" },
+      "month": { "enabled": true, "folder": "Journal", "format": "YYYY-MM" },
+      "year": { "enabled": true, "folder": "Journal", "format": "YYYY" }
+    }
+  ]
+}

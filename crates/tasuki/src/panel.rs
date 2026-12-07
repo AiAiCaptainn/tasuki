@@ -7,6 +7,7 @@
 
 use crate::appbar::{self, Dock};
 use crate::backdrop;
+use crate::dialogs::find_window;
 use crate::notes_watch::Snapshot;
 use eframe::egui::{
     self, Color32, Margin, RichText, ScrollArea, Sense, UiBuilder, ViewportBuilder, ViewportId,
@@ -17,10 +18,7 @@ use tasuki_core::config::Config;
 use tasuki_core::notes::Period;
 use tasuki_core::task_panel::listed_tasks;
 use tasuki_core::tasks::{TaskStatus, parse_tasks};
-use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, GetWindowTextW};
-use windows::core::BOOL;
+use windows::Win32::Foundation::HWND;
 
 const TITLE: &str = "Tasuki tasks";
 const SLIDE: Duration = Duration::from_millis(160);
@@ -274,40 +272,4 @@ fn sections(ui: &mut egui::Ui, config: &Config, snapshot: &Snapshot, actions: &m
                 });
         }
     }
-}
-
-/// Finds this thread's window with `title`: egui does not hand out the
-/// native handles of extra viewports.
-fn find_window(title: &str) -> Option<HWND> {
-    struct Search {
-        title: Vec<u16>,
-        found: Option<HWND>,
-    }
-    unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        // SAFETY: `lparam` is the `Search` below, alive for the whole
-        // enumeration, which runs on this thread.
-        let search = unsafe { &mut *(lparam.0 as *mut Search) };
-        let mut buffer = [0u16; 64];
-        // SAFETY: reads a window title into a buffer of the given size.
-        let length = unsafe { GetWindowTextW(hwnd, &mut buffer) };
-        let length = usize::try_from(length).unwrap_or(0);
-        if buffer[..length] == search.title[..] {
-            search.found = Some(hwnd);
-            return BOOL(0);
-        }
-        BOOL(1)
-    }
-    let mut search = Search {
-        title: title.encode_utf16().collect(),
-        found: None,
-    };
-    // SAFETY: enumerates this thread's windows; `search` outlives the call.
-    let _ = unsafe {
-        EnumThreadWindows(
-            GetCurrentThreadId(),
-            Some(visit),
-            LPARAM((&raw mut search) as isize),
-        )
-    };
-    search.found
 }

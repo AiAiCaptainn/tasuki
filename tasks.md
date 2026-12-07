@@ -106,11 +106,17 @@ Escape not yet confirmed.
 
 ## Phase 6: settings window
 
-- [ ] Settings window shell, validation and save (6.11).
-- [ ] Pages: Sessions, Day periods, Chores, Appearance.
-- [ ] Notes page, with "Import from Obsidian" (6.4). Add `.obsidian`
-      settings files to the fixture vaults first.
-- [ ] Pages: Sounds, Start with Windows, Extensions.
+Built 2026-12-07; needs the human's desktop test.
+
+- [x] Settings window shell, validation and save (6.11): an egui viewport;
+      edits a copy, checks it with `Config::sanitize`, saves 0.6 s after
+      the last valid edit (and on close), problems shown in yellow.
+- [x] Pages: Sessions, Rest and sleep, Chores, Appearance (with clock and
+      task panel).
+- [x] Notes page, with "Import from Obsidian" (6.4); `.obsidian` settings
+      added to the fixture vaults. Windows' folder and file pickers.
+- [ ] Pages: Sounds, Start with Windows (phase 7), Extensions (phase 8):
+      built with their features.
 
 ## Phase 7: remaining transplanted features
 

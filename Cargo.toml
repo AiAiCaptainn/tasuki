@@ -16,6 +16,8 @@ tasuki-core = { path = "crates/tasuki-core" }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.3"
+# Approved by the human, 2026-12-07 (reading Obsidian's settings).
+serde_json = "1.0.157"
 eframe = { version = "0.38.0", default-features = false, features = ["glow", "accesskit"] }
 egui_extras = { version = "0.38.0", default-features = false, features = ["svg"] }
 raw-window-handle = "0.6"
@@ -26,12 +28,14 @@ windows = { version = "0.101.0", features = [
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
+    "Win32_System_Com",
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
     "Win32_System_Threading",
     "Win32_UI_Controls",
     "Win32_UI_HiDpi",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

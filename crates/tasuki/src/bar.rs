@@ -55,6 +55,7 @@ pub fn show(
     config: &Config,
     issues: &[ConfigIssue],
     notes: &Snapshot,
+    panel_open: bool,
     now: NaiveDateTime,
 ) -> Actions {
     let mut actions = Actions::default();
@@ -101,7 +102,7 @@ pub fn show(
             .layout(Layout::left_to_right(Align::Center)),
         |ui| {
             ui.spacing_mut().item_spacing.x = SPACING;
-            actions.task_panel_clicked = task_panel_button(ui);
+            actions.task_panel_clicked = task_panel_button(ui, panel_open);
             if let Some(label) = state.rest_label {
                 ui.add(egui::Label::new(RichText::new(label).color(DIM)).truncate());
                 if notes.has_root {
@@ -185,13 +186,14 @@ pub fn show(
     actions
 }
 
-/// The button that opens the task panel (phase 5).
-fn task_panel_button(ui: &mut egui::Ui) -> bool {
+/// The button that opens and closes the task panel, highlighted while it is
+/// open.
+fn task_panel_button(ui: &mut egui::Ui, open: bool) -> bool {
     let size = (ui.available_height() * 0.45).clamp(12.0, 28.0);
     let icon = egui::Image::new(egui::include_image!("../../../assets/icons/list-check.svg"))
         .tint(TEXT)
         .fit_to_exact_size(Vec2::splat(size));
-    ui.add(egui::Button::image(icon).frame(false))
+    ui.add(egui::Button::image(icon).frame(false).selected(open))
         .on_hover_text("Tasks")
         .clicked()
 }

@@ -2,7 +2,8 @@
 
 use crate::history_file::HistoryFile;
 use crate::notes_watch::{NotesWatch, Snapshot};
-use crate::{appbar, backdrop, bar, menu, note_open, settings_file::SettingsFile};
+use crate::panel::TaskPanel;
+use crate::{appbar, backdrop, bar, menu, note_open, settings_file::SettingsFile, task_write};
 use eframe::egui;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::path::Path;
@@ -35,6 +36,7 @@ pub struct TasukiApp {
     notes: NotesWatch,
     history: ChoreHistory,
     history_file: HistoryFile,
+    panel: TaskPanel,
 }
 
 impl TasukiApp {
@@ -56,6 +58,7 @@ impl TasukiApp {
             notes,
             history,
             history_file,
+            panel: TaskPanel::new(),
             config,
             issues,
             settings,
@@ -69,7 +72,7 @@ impl TasukiApp {
 
     fn apply(&mut self, config: Config, issues: Vec<ConfigIssue>) {
         if config.appearance.height != self.config.appearance.height {
-            appbar::set_height(config.appearance.height);
+            appbar::set_thickness(appbar::Dock::Top, config.appearance.height);
         }
         let old = self.config.appearance;
         let new = config.appearance;
@@ -81,6 +84,9 @@ impl TasukiApp {
         if (config.notes != self.config.notes) || (config.chores != self.config.chores) {
             self.notes
                 .set_settings(config.notes.clone(), config.chores.clone());
+        }
+        if config.task_panel.width != self.config.task_panel.width {
+            self.panel.set_width(config.task_panel.width);
         }
         self.config = config;
         self.issues = issues;
@@ -187,7 +193,9 @@ impl eframe::App for TasukiApp {
             self.hwnd = window_handle(frame);
             match self.hwnd {
                 Some(hwnd) => {
-                    if let Err(error) = appbar::register(hwnd, self.config.appearance.height) {
+                    if let Err(error) =
+                        appbar::register(appbar::Dock::Top, hwnd, self.config.appearance.height)
+                    {
                         tracing::error!("could not dock the bar: {error}");
                     }
                     backdrop::hide_frame(hwnd);
@@ -198,7 +206,8 @@ impl eframe::App for TasukiApp {
         }
         if self.last_position_check.elapsed() >= Duration::from_secs(1) {
             self.last_position_check = Instant::now();
-            appbar::check_position();
+            appbar::check_position(appbar::Dock::Top);
+            self.panel.check_position();
         }
         let viewport = ctx.input(|input| {
             let info = input.viewport();
@@ -221,7 +230,14 @@ impl eframe::App for TasukiApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let now = chrono::Local::now().naive_local();
         let snapshot = self.notes.snapshot();
-        let actions = bar::show(ui, &self.config, &self.issues, &snapshot, now);
+        let actions = bar::show(
+            ui,
+            &self.config,
+            &self.issues,
+            &snapshot,
+            self.panel.is_open(),
+            now,
+        );
         let today = now.date();
         if actions.open_today_note {
             note_open::open(&self.config.notes, Period::Day, 0, today);
@@ -232,8 +248,22 @@ impl eframe::App for TasukiApp {
         if let Some(index) = actions.chore_clicked {
             self.show_chore_menu(&snapshot, index, today);
         }
+
+        let panel = self.panel.show(ui.ctx(), &self.config, &snapshot);
+        if let Some((path, line, raw, done)) = panel.toggle {
+            if let Err(error) = task_write::set_done(&path, line, &raw, done) {
+                tracing::warn!("could not update a task in {}: {error}", path.display());
+            }
+            self.notes.refresh_now();
+        }
+        if let Some(period) = panel.open_note {
+            note_open::open(&self.config.notes, period, 0, today);
+        }
+        if panel.close {
+            self.panel.close();
+        }
         if actions.task_panel_clicked {
-            tracing::info!("task panel button clicked (the panel arrives in phase 5)");
+            self.panel.toggle();
         }
         if actions.menu_requested {
             self.show_menu(ui.ctx());
@@ -254,6 +284,6 @@ impl eframe::App for TasukiApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        appbar::remove();
+        appbar::remove_all();
     }
 }

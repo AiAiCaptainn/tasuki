@@ -1,9 +1,11 @@
-//! The Win32 AppBar: docks the bar to the top of the primary monitor and
-//! reserves its space, so maximised windows sit below it (plan.md section 5).
+//! The Win32 AppBar: docks the bar to the top of the primary monitor, and the
+//! task panel to its left edge below the bar, and reserves their space, so
+//! maximised windows sit beside them (plan.md sections 5 and 6.8).
 //!
-//! Registration is process-wide state, kept in atomics so [`remove`] can run
-//! from anywhere: normal exit, the panic hook, the console Ctrl+C handler and
-//! `WM_ENDSESSION`. A bar that crashes must not leave reserved space behind.
+//! Registration is process-wide state, kept in atomics so [`remove_all`] can
+//! run from anywhere: normal exit, the panic hook, the console Ctrl+C handler
+//! and `WM_ENDSESSION`. A bar that crashes must not leave reserved space
+//! behind.
 
 use std::ffi::c_void;
 use std::sync::Mutex;
@@ -18,9 +20,9 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Console::SetConsoleCtrlHandler;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{
-    ABE_TOP, ABM_ACTIVATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_WINDOWPOSCHANGED,
-    ABN_FULLSCREENAPP, ABN_POSCHANGED, ABN_STATECHANGE, APPBARDATA, DefSubclassProc,
-    RemoveWindowSubclass, SHAppBarMessage, SetWindowSubclass,
+    ABE_LEFT, ABE_TOP, ABM_ACTIVATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS,
+    ABM_WINDOWPOSCHANGED, ABN_FULLSCREENAPP, ABN_POSCHANGED, ABN_STATECHANGE, APPBARDATA,
+    DefSubclassProc, RemoveWindowSubclass, SHAppBarMessage, SetWindowSubclass,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST, IsIconic,
@@ -31,50 +33,120 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, w};
 
-/// The bar's window handle, as an integer so it can live in a static.
-static WINDOW: AtomicIsize = AtomicIsize::new(0);
-static REGISTERED: AtomicBool = AtomicBool::new(false);
-/// The message the shell sends AppBar notifications with.
-static CALLBACK_MESSAGE: AtomicU32 = AtomicU32::new(0);
-/// Bar height in logical pixels.
-static HEIGHT: AtomicU32 = AtomicU32::new(28);
-/// Whether a full-screen app is open (the bar then stays behind it).
-static FULLSCREEN_APP: AtomicBool = AtomicBool::new(false);
-/// The rectangle the shell last granted, as left, top, right, bottom.
-static GRANTED: Mutex<Option<[i32; 4]>> = Mutex::new(None);
-/// A wrong position already re-docked once, so it is not retried forever.
-static LAST_MISMATCH: Mutex<Option<[i32; 4]>> = Mutex::new(None);
-
-const SUBCLASS_ID: usize = 0x7A5C_0001;
-
-fn window() -> HWND {
-    HWND(WINDOW.load(Ordering::SeqCst) as *mut c_void)
+/// Where a window docks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dock {
+    /// The bar, across the top of the primary monitor.
+    Top,
+    /// The task panel, down the left edge below the bar.
+    Left,
 }
 
-fn appbar_data(hwnd: HWND) -> APPBARDATA {
+impl Dock {
+    const ALL: [Self; 2] = [Self::Top, Self::Left];
+
+    fn index(self) -> usize {
+        match self {
+            Self::Top => 0,
+            Self::Left => 1,
+        }
+    }
+
+    fn from_index(index: usize) -> Self {
+        if index == 1 { Self::Left } else { Self::Top }
+    }
+
+    fn edge(self) -> u32 {
+        match self {
+            Self::Top => ABE_TOP,
+            Self::Left => ABE_LEFT,
+        }
+    }
+
+    fn slot(self) -> &'static Slot {
+        &SLOTS[self.index()]
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Top => "bar",
+            Self::Left => "task panel",
+        }
+    }
+}
+
+/// One docked window's state.
+struct Slot {
+    /// The window handle, as an integer so it can live in a static.
+    window: AtomicIsize,
+    registered: AtomicBool,
+    /// Height (top) or width (left) in logical pixels.
+    thickness: AtomicU32,
+    /// How much of the reserved space the window covers, in thousandths:
+    /// the task panel slides open and shut within space reserved once.
+    reveal: AtomicU32,
+    /// The rectangle the shell last granted, as left, top, right, bottom.
+    granted: Mutex<Option<[i32; 4]>>,
+    /// A wrong position already re-docked once, so it is not retried forever.
+    last_mismatch: Mutex<Option<[i32; 4]>>,
+}
+
+impl Slot {
+    const fn new() -> Self {
+        Self {
+            window: AtomicIsize::new(0),
+            registered: AtomicBool::new(false),
+            thickness: AtomicU32::new(28),
+            reveal: AtomicU32::new(FULL),
+            granted: Mutex::new(None),
+            last_mismatch: Mutex::new(None),
+        }
+    }
+
+    fn window(&self) -> HWND {
+        HWND(self.window.load(Ordering::SeqCst) as *mut c_void)
+    }
+}
+
+static SLOTS: [Slot; 2] = [Slot::new(), Slot::new()];
+/// The message the shell sends AppBar notifications with.
+static CALLBACK_MESSAGE: AtomicU32 = AtomicU32::new(0);
+/// Whether a full-screen app is open (the bars then stay behind it).
+static FULLSCREEN_APP: AtomicBool = AtomicBool::new(false);
+
+/// `reveal` for a fully shown window.
+const FULL: u32 = 1000;
+const SUBCLASS_ID: usize = 0x7A5C_0001;
+
+fn appbar_data(hwnd: HWND, dock: Dock) -> APPBARDATA {
     APPBARDATA {
         cbSize: size_of::<APPBARDATA>() as u32,
         hWnd: hwnd,
         uCallbackMessage: CALLBACK_MESSAGE.load(Ordering::SeqCst),
-        uEdge: ABE_TOP,
+        uEdge: dock.edge(),
         ..Default::default()
     }
 }
 
-/// Makes `hwnd` the bar: a tool window that never takes focus, with square
-/// corners, registered as an AppBar at the top of the primary monitor.
-pub fn register(hwnd: HWND, height: u32) -> Result<(), String> {
-    if REGISTERED.load(Ordering::SeqCst) {
+/// Makes `hwnd` a docked window: a tool window with square corners,
+/// registered as an AppBar on `dock`'s edge, `thickness` logical pixels
+/// thick. The bar never takes focus; the task panel may (for Escape).
+pub fn register(dock: Dock, hwnd: HWND, thickness: u32) -> Result<(), String> {
+    let slot = dock.slot();
+    if slot.registered.load(Ordering::SeqCst) {
         return Ok(());
     }
-    WINDOW.store(hwnd.0 as isize, Ordering::SeqCst);
-    HEIGHT.store(height, Ordering::SeqCst);
+    slot.window.store(hwnd.0 as isize, Ordering::SeqCst);
+    slot.thickness.store(thickness, Ordering::SeqCst);
 
-    // SAFETY: `hwnd` is the bar's live window, owned by this thread.
+    // SAFETY: `hwnd` is our live window, owned by this thread.
     unsafe {
+        let mut add = WS_EX_TOOLWINDOW.0;
+        if dock == Dock::Top {
+            add |= WS_EX_NOACTIVATE.0;
+        }
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let style = (style | (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) as isize)
-            & !(WS_EX_APPWINDOW.0 as isize);
+        let style = (style | add as isize) & !(WS_EX_APPWINDOW.0 as isize);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
 
         let corners = DWMWCP_DONOTROUND;
@@ -88,8 +160,8 @@ pub fn register(hwnd: HWND, height: u32) -> Result<(), String> {
             tracing::debug!("could not set square corners: {error}");
         }
 
-        if !SetWindowSubclass(hwnd, Some(subclass_proc), SUBCLASS_ID, 0).as_bool() {
-            return Err("could not subclass the bar window".into());
+        if !SetWindowSubclass(hwnd, Some(subclass_proc), SUBCLASS_ID, dock.index()).as_bool() {
+            return Err(format!("could not subclass the {} window", dock.name()));
         }
 
         let message = RegisterWindowMessageW(w!("Tasuki.AppBarNotify"));
@@ -98,44 +170,71 @@ pub fn register(hwnd: HWND, height: u32) -> Result<(), String> {
         }
         CALLBACK_MESSAGE.store(message, Ordering::SeqCst);
 
-        let mut data = appbar_data(hwnd);
+        let mut data = appbar_data(hwnd, dock);
         if SHAppBarMessage(ABM_NEW, &mut data) == 0 {
-            return Err("the shell refused to register the AppBar".into());
+            return Err(format!(
+                "the shell refused to register the {} as an AppBar",
+                dock.name()
+            ));
         }
     }
-    REGISTERED.store(true, Ordering::SeqCst);
-    tracing::info!("AppBar registered");
-    reposition();
+    slot.registered.store(true, Ordering::SeqCst);
+    tracing::info!("AppBar registered for the {}", dock.name());
+    reposition(dock);
     Ok(())
 }
 
-/// Changes the bar height (logical pixels) and re-docks it.
-pub fn set_height(height: u32) {
-    HEIGHT.store(height, Ordering::SeqCst);
-    reposition();
+/// Changes the height (top) or width (left) in logical pixels and re-docks.
+pub fn set_thickness(dock: Dock, thickness: u32) {
+    dock.slot().thickness.store(thickness, Ordering::SeqCst);
+    reposition(dock);
 }
 
-/// Releases the reserved space. Safe to call more than once, from any thread.
-pub fn remove() {
-    if REGISTERED.swap(false, Ordering::SeqCst) {
-        let mut data = appbar_data(window());
-        // SAFETY: plain message to the shell; a stale handle is harmless.
-        unsafe { SHAppBarMessage(ABM_REMOVE, &mut data) };
-        tracing::info!("AppBar removed");
+/// Shows `fraction` (0 to 1) of the reserved space: the task panel's slide.
+/// The reservation itself does not change, so other windows move once.
+pub fn set_reveal(dock: Dock, fraction: f32) {
+    let reveal = (fraction.clamp(0.0, 1.0) * FULL as f32).round() as u32;
+    let slot = dock.slot();
+    if slot.reveal.swap(reveal, Ordering::SeqCst) != reveal {
+        place(dock);
     }
 }
 
-/// Asks the shell for the top strip of the primary monitor and moves the
+/// Releases `dock`'s reserved space. Safe to call more than once, from any
+/// thread.
+pub fn remove(dock: Dock) {
+    let slot = dock.slot();
+    if slot.registered.swap(false, Ordering::SeqCst) {
+        let mut data = appbar_data(slot.window(), dock);
+        // SAFETY: plain message to the shell; a stale handle is harmless.
+        unsafe { SHAppBarMessage(ABM_REMOVE, &mut data) };
+        if let Ok(mut granted) = slot.granted.lock() {
+            *granted = None;
+        }
+        tracing::info!("AppBar removed for the {}", dock.name());
+    }
+}
+
+/// Releases every reserved space.
+pub fn remove_all() {
+    for dock in Dock::ALL {
+        remove(dock);
+    }
+}
+
+/// Asks the shell for the docked strip of the primary monitor and moves the
 /// window into it.
 ///
 /// Starts from the monitor's full rectangle, not its work area: the work area
 /// already excludes this bar, so starting there would push it down each time
-/// (a bug in the original).
-fn reposition() {
-    if !REGISTERED.load(Ordering::SeqCst) {
+/// (a bug in the original). The shell moves the strip clear of other AppBars,
+/// so the task panel ends up below the bar.
+fn reposition(dock: Dock) {
+    let slot = dock.slot();
+    if !slot.registered.load(Ordering::SeqCst) {
         return;
     }
-    let hwnd = window();
+    let hwnd = slot.window();
     // SAFETY: monitor queries and shell messages with valid out-pointers.
     unsafe {
         let monitor = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
@@ -151,12 +250,21 @@ fn reposition() {
         if let Err(error) = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) {
             tracing::warn!("could not read the monitor DPI, assuming 100%: {error}");
         }
-        let thickness = (HEIGHT.load(Ordering::SeqCst) * dpi_y).div_ceil(96) as i32;
+        let logical = slot.thickness.load(Ordering::SeqCst);
 
-        let mut data = appbar_data(hwnd);
+        let mut data = appbar_data(hwnd, dock);
         data.rc = info.rcMonitor;
         SHAppBarMessage(ABM_QUERYPOS, &mut data);
-        data.rc.bottom = data.rc.top + thickness;
+        match dock {
+            Dock::Top => {
+                // Full width even while the task panel is docked: the shell
+                // may otherwise narrow the bar to make room for it.
+                data.rc.left = info.rcMonitor.left;
+                data.rc.right = info.rcMonitor.right;
+                data.rc.bottom = data.rc.top + (logical * dpi_y).div_ceil(96) as i32;
+            }
+            Dock::Left => data.rc.right = data.rc.left + (logical * dpi_x).div_ceil(96) as i32,
+        }
         SHAppBarMessage(ABM_SETPOS, &mut data);
 
         let RECT {
@@ -165,36 +273,66 @@ fn reposition() {
             right,
             bottom,
         } = data.rc;
-        let after = if FULLSCREEN_APP.load(Ordering::SeqCst) {
-            HWND_BOTTOM
-        } else {
-            HWND_TOPMOST
-        };
-        if let Ok(mut granted) = GRANTED.lock() {
+        if let Ok(mut granted) = slot.granted.lock() {
             *granted = Some([left, top, right, bottom]);
         }
-        if let Err(error) = SetWindowPos(
-            hwnd,
+        tracing::debug!(left, top, right, bottom, dpi_y, "{} docked", dock.name());
+    }
+    place(dock);
+}
+
+/// Where the window should be: the granted strip, cut to the revealed part.
+fn expected_rect(dock: Dock) -> Option<[i32; 4]> {
+    let slot = dock.slot();
+    let [left, top, right, bottom] = slot.granted.lock().ok().and_then(|granted| *granted)?;
+    let reveal = slot.reveal.load(Ordering::SeqCst);
+    if reveal >= FULL {
+        return Some([left, top, right, bottom]);
+    }
+    // At least one pixel: a zero-sized window confuses the renderer.
+    let width = ((right - left) as i64 * i64::from(reveal) / i64::from(FULL)).max(1) as i32;
+    Some([left, top, left + width, bottom])
+}
+
+/// Moves the window to [`expected_rect`].
+fn place(dock: Dock) {
+    let slot = dock.slot();
+    if !slot.registered.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some([left, top, right, bottom]) = expected_rect(dock) else {
+        return;
+    };
+    let after = if FULLSCREEN_APP.load(Ordering::SeqCst) {
+        HWND_BOTTOM
+    } else {
+        HWND_TOPMOST
+    };
+    // SAFETY: moves our own window.
+    let moved = unsafe {
+        SetWindowPos(
+            slot.window(),
             Some(after),
             left,
             top,
             right - left,
             bottom - top,
             SWP_NOACTIVATE,
-        ) {
-            tracing::warn!("could not move the bar: {error}");
-        }
-        tracing::debug!(left, top, right, bottom, dpi_y, "bar positioned");
+        )
+    };
+    if let Err(error) = moved {
+        tracing::warn!("could not move the {}: {error}", dock.name());
     }
 }
 
-/// Re-docks the bar if something moved or hid it, for example Windows
+/// Re-docks the window if something moved or hid it, for example Windows
 /// rearranging windows after a monitor is switched off. Call it regularly.
-pub fn check_position() {
-    if !REGISTERED.load(Ordering::SeqCst) {
+pub fn check_position(dock: Dock) {
+    let slot = dock.slot();
+    if !slot.registered.load(Ordering::SeqCst) {
         return;
     }
-    let hwnd = window();
+    let hwnd = slot.window();
     let mut rect = RECT::default();
     // SAFETY: queries on our own window with a valid out-pointer.
     let (visible, found) = unsafe {
@@ -207,24 +345,29 @@ pub fn check_position() {
     if !visible || minimised {
         // Windows minimises the bar when its monitor is switched off; a
         // minimised window sits at -32000 and moving it does not restore it.
-        tracing::warn!(visible, minimised, "the bar was hidden; showing it again");
+        tracing::warn!(
+            visible,
+            minimised,
+            "the {} was hidden; showing it again",
+            dock.name()
+        );
         // SAFETY: restores and shows our own window without activating it.
         let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
-        reposition();
+        reposition(dock);
         return;
     }
     if !found {
         return;
     }
     let actual = [rect.left, rect.top, rect.right, rect.bottom];
-    let granted = GRANTED.lock().ok().and_then(|granted| *granted);
-    if granted.is_none_or(|granted| granted == actual) {
-        if let Ok(mut last) = LAST_MISMATCH.lock() {
+    let expected = expected_rect(dock);
+    if expected.is_none_or(|expected| expected == actual) {
+        if let Ok(mut last) = slot.last_mismatch.lock() {
             *last = None;
         }
         return;
     }
-    let Ok(mut last) = LAST_MISMATCH.lock() else {
+    let Ok(mut last) = slot.last_mismatch.lock() else {
         return;
     };
     if *last == Some(actual) {
@@ -233,8 +376,13 @@ pub fn check_position() {
     }
     *last = Some(actual);
     drop(last);
-    tracing::info!(?actual, ?granted, "the bar was moved; docking it again");
-    reposition();
+    tracing::info!(
+        ?actual,
+        ?expected,
+        "the {} was moved; docking it again",
+        dock.name()
+    );
+    reposition(dock);
 }
 
 /// Handles AppBar notifications and display changes before eframe sees the
@@ -245,13 +393,14 @@ unsafe extern "system" fn subclass_proc(
     wparam: WPARAM,
     lparam: LPARAM,
     _id: usize,
-    _data: usize,
+    data: usize,
 ) -> LRESULT {
+    let dock = Dock::from_index(data);
     let callback = CALLBACK_MESSAGE.load(Ordering::SeqCst);
     if callback != 0 && message == callback {
         // The notification code is in wParam. (The original read lParam.)
         match wparam.0 as u32 {
-            ABN_POSCHANGED | ABN_STATECHANGE => reposition(),
+            ABN_POSCHANGED | ABN_STATECHANGE => reposition(dock),
             ABN_FULLSCREENAPP => {
                 // lParam is non-zero while a full-screen app is open: step
                 // behind it, then come back on top when it closes.
@@ -261,7 +410,7 @@ unsafe extern "system" fn subclass_proc(
                 let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
                 // SAFETY: z-order change on our own window.
                 if let Err(error) = unsafe { SetWindowPos(hwnd, Some(after), 0, 0, 0, 0, flags) } {
-                    tracing::warn!("could not change the bar's z-order: {error}");
+                    tracing::warn!("could not change the {}'s z-order: {error}", dock.name());
                 }
             }
             _ => {}
@@ -269,26 +418,26 @@ unsafe extern "system" fn subclass_proc(
         return LRESULT(0);
     }
 
-    // The bar is never minimised: refuse, and log who tried.
+    // Docked windows are never minimised: refuse, and log who tried.
     if message == WM_SYSCOMMAND && (wparam.0 & 0xFFF0) as u32 == SC_MINIMIZE {
-        tracing::info!("refused a request to minimise the bar");
+        tracing::info!("refused a request to minimise the {}", dock.name());
         return LRESULT(0);
     }
 
     // SAFETY: forwarding the message unchanged to the next handler.
     let result = unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
     if message == WM_SIZE && wparam.0 as u32 == SIZE_MINIMIZED {
-        tracing::info!("the bar was minimised; it will be restored");
+        tracing::info!("the {} was minimised; it will be restored", dock.name());
     }
     match message {
-        WM_ACTIVATE | WM_WINDOWPOSCHANGED if REGISTERED.load(Ordering::SeqCst) => {
+        WM_ACTIVATE | WM_WINDOWPOSCHANGED if dock.slot().registered.load(Ordering::SeqCst) => {
             // Required of every AppBar by the shell's AppBar contract.
             let kind = if message == WM_ACTIVATE {
                 ABM_ACTIVATE
             } else {
                 ABM_WINDOWPOSCHANGED
             };
-            let mut data = appbar_data(hwnd);
+            let mut data = appbar_data(hwnd, dock);
             // SAFETY: plain message to the shell.
             unsafe { SHAppBarMessage(kind, &mut data) };
         }
@@ -301,11 +450,11 @@ unsafe extern "system" fn subclass_proc(
                 },
                 "re-docking"
             );
-            reposition();
+            reposition(dock);
         }
-        WM_ENDSESSION if wparam.0 != 0 => remove(),
+        WM_ENDSESSION if wparam.0 != 0 => remove_all(),
         WM_NCDESTROY => {
-            remove();
+            remove(dock);
             // SAFETY: removing our own subclass from our own window.
             unsafe {
                 let _ = RemoveWindowSubclass(hwnd, Some(subclass_proc), SUBCLASS_ID);
@@ -321,7 +470,7 @@ unsafe extern "system" fn subclass_proc(
 /// nothing.
 pub fn install_console_handler() {
     unsafe extern "system" fn handler(_event: u32) -> BOOL {
-        remove();
+        remove_all();
         // Not handled: let Windows end the process as usual.
         BOOL(0)
     }

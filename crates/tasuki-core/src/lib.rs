@@ -15,6 +15,7 @@ pub mod moment;
 pub mod notes;
 pub mod obsidian;
 pub mod sessions;
+pub mod task_panel;
 pub mod tasks;
 pub mod templates;
 pub mod time_of_day;

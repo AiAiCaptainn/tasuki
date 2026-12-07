@@ -10,6 +10,7 @@ use crate::clock::ClockStyle;
 use crate::day_periods::DayPeriods;
 use crate::notes::NotesSettings;
 use crate::sessions::{self, Session};
+use crate::task_panel::TaskPanelSettings;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -23,6 +24,7 @@ pub struct Config {
     pub day_periods: DayPeriods,
     pub notes: NotesSettings,
     pub chores: ChoreSettings,
+    pub task_panel: TaskPanelSettings,
     pub sessions: Vec<Session>,
 }
 
@@ -34,6 +36,7 @@ impl Default for Config {
             day_periods: DayPeriods::default(),
             notes: NotesSettings::default(),
             chores: ChoreSettings::default(),
+            task_panel: TaskPanelSettings::default(),
             sessions: sessions::default_sessions(),
         }
     }
@@ -62,12 +65,13 @@ impl fmt::Display for ConfigIssue {
     }
 }
 
-const SECTIONS: [&str; 6] = [
+const SECTIONS: [&str; 7] = [
     "appearance",
     "clock",
     "day_periods",
     "notes",
     "chores",
+    "task_panel",
     "sessions",
 ];
 
@@ -100,6 +104,7 @@ impl Config {
             day_periods: section(&table, "day_periods", defaults.day_periods, &mut issues),
             notes: section(&table, "notes", defaults.notes, &mut issues),
             chores: section(&table, "chores", defaults.chores, &mut issues),
+            task_panel: section(&table, "task_panel", defaults.task_panel, &mut issues),
             sessions: section(&table, "sessions", defaults.sessions, &mut issues),
         };
         issues.extend(config.sanitize());
@@ -130,6 +135,9 @@ impl Config {
         }
         for message in self.chores.sanitize() {
             issues.push(ConfigIssue::new("chores", message));
+        }
+        for message in self.task_panel.sanitize() {
+            issues.push(ConfigIssue::new("task_panel", message));
         }
         issues
     }
@@ -195,6 +203,8 @@ mod tests {
             overdue_after_days: 5,
         });
         config.day_periods.rest.label = "Off duty".into();
+        config.task_panel.width = 420;
+        config.task_panel.hide_done = true;
         let text = config.to_toml().unwrap();
         let (loaded, issues) = Config::load(&text);
         assert!(issues.is_empty(), "{issues:?}\n{text}");

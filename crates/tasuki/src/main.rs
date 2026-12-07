@@ -12,8 +12,10 @@ mod history_file;
 mod menu;
 mod note_open;
 mod notes_watch;
+mod panel;
 mod settings_file;
 mod startup;
+mod task_write;
 
 use eframe::egui;
 use std::process::ExitCode;
@@ -54,7 +56,7 @@ fn main() -> ExitCode {
     // Whatever happens, give the reserved screen space back.
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        appbar::remove();
+        appbar::remove_all();
         tracing::error!("panic: {info}");
         default_hook(info);
     }));
@@ -113,7 +115,7 @@ fn main() -> ExitCode {
             )))
         }),
     );
-    appbar::remove();
+    appbar::remove_all();
     match result {
         Ok(()) => {
             tracing::info!("Tasuki stopped");

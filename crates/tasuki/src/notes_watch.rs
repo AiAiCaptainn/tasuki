@@ -31,8 +31,6 @@ pub struct Snapshot {
     /// Whether a notes root is set (otherwise note features are off).
     pub has_root: bool,
     /// The current period notes: path and text (`None`: not created yet).
-    /// Phase 5's task panel reads these.
-    #[allow(dead_code)]
     pub notes: BTreeMap<Period, (PathBuf, Option<String>)>,
     /// Today's current task, outermost first.
     pub current_task: Option<Vec<String>>,
@@ -43,6 +41,8 @@ pub struct Snapshot {
 enum Message {
     Settings(Box<(NotesSettings, ChoreSettings)>),
     History(ChoreHistory),
+    /// Check the files now (after Tasuki itself wrote one).
+    Refresh,
 }
 
 /// The handle the UI keeps. Dropping it stops the thread.
@@ -96,6 +96,11 @@ impl NotesWatch {
 
     pub fn set_history(&self, history: ChoreHistory) {
         self.send(Message::History(history));
+    }
+
+    /// Checks the notes straight away instead of at the next tick.
+    pub fn refresh_now(&self) {
+        self.send(Message::Refresh);
     }
 
     fn send(&self, message: Message) {
@@ -157,6 +162,7 @@ impl Worker {
                 self.last_full_check = None;
             }
             Message::History(history) => self.history = history,
+            Message::Refresh => {}
         }
     }
 

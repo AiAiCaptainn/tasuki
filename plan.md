@@ -287,7 +287,13 @@ Opening method (setting):
   file changed, it refreshes and does not write.
 - A section whose note does not exist shows "No note" and an "Open" button
   (6.6).
-- Width is configurable.
+- Width is configurable (`[task_panel] width`, logical pixels, default
+  360; `hide_done`, default off).
+- Tasks with another status (`[-]`, `[>]`, ...) are listed without a
+  checkbox: Tasuki does not know what they mean, so it does not change them.
+- The panel is an egui viewport that exists only while open; its native
+  handle is found by title on the UI thread. It may take focus (for
+  Escape); the bar never does.
 
 ### 6.9 Session sounds
 

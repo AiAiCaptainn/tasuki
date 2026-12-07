@@ -93,10 +93,15 @@ Built 2026-12-07; needs the human's desktop test.
 
 ## Phase 5: task panel (new)
 
-- [ ] Left-docked AppBar below the top bar, toggled from the button (6.8).
-- [ ] Slide animation that claims AppBar space once.
-- [ ] Today, week, month and year sections with nested checkboxes.
-- [ ] Write-back with change detection.
+Built 2026-12-07; needs the human's desktop test.
+
+- [x] Left-docked AppBar below the top bar, toggled from the button (6.8).
+      The AppBar code handles two docks; the top bar keeps the full width.
+- [x] Slide animation that claims AppBar space once.
+- [x] Today, week, month and year sections with nested checkboxes; "No
+      note" with an Open button; `hide_done` setting.
+- [x] Write-back with change detection (keeps a BOM and line endings;
+      refuses non-UTF-8 notes).
 
 ## Phase 6: settings window
 

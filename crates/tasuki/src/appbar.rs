@@ -27,9 +27,10 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST, IsIconic,
     IsWindowVisible, RegisterWindowMessageW, SC_MINIMIZE, SIZE_MINIMIZED, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
     WM_ACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_NCDESTROY, WM_SIZE,
-    WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, w};
 
@@ -423,6 +424,36 @@ unsafe extern "system" fn subclass_proc(
             _ => {}
         }
         return LRESULT(0);
+    }
+
+    // Docked windows stay where they were docked. Windows shifts them when
+    // the free screen area changes (for example by the task panel's width
+    // and the bar's height when the panel docks); correct the move before it
+    // happens instead of putting the window back afterwards.
+    if message == WM_WINDOWPOSCHANGING && dock.slot().registered.load(Ordering::SeqCst) {
+        // SAFETY: for this message lParam points to a WINDOWPOS the caller
+        // owns for the duration of the call; the window query is on our own
+        // window.
+        unsafe {
+            let pos = &mut *(lparam.0 as *mut WINDOWPOS);
+            let resizing_or_moving =
+                !(pos.flags.contains(SWP_NOMOVE) && pos.flags.contains(SWP_NOSIZE));
+            if resizing_or_moving
+                && !IsIconic(hwnd).as_bool()
+                && let Some([left, top, right, bottom]) = expected_rect(dock)
+            {
+                let wanted = (left, top, right - left, bottom - top);
+                let asked = (pos.x, pos.y, pos.cx, pos.cy);
+                let partial = pos.flags.contains(SWP_NOMOVE) || pos.flags.contains(SWP_NOSIZE);
+                if asked != wanted || partial {
+                    if !partial {
+                        tracing::debug!(?asked, ?wanted, "kept the {} in place", dock.name());
+                    }
+                    (pos.x, pos.y, pos.cx, pos.cy) = wanted;
+                    pos.flags &= !(SWP_NOMOVE | SWP_NOSIZE);
+                }
+            }
+        }
     }
 
     // Docked windows are never minimised: refuse, and log who tried.

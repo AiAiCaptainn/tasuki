@@ -38,23 +38,21 @@ human has tested it (AGENTS.md section 5).
 
 ## Phase 2: platform shell (`tasuki`)
 
-Built and run once by the agent on 2026-12-07 (docked, closed, space
-released). Items marked *(test)* still need the human's desktop test.
+Built 2026-12-07. Tested by the human on 2026-12-07: the bar appears and
+docks; right-click > Quit and Ctrl+C both release the space; it steps
+behind full-screen video; it follows display scaling changes. Not yet
+tested: signing out with the bar running, plugging or unplugging monitors.
 
 - [x] eframe window: borderless, no taskbar entry, no focus stealing, square
       corners. Per-monitor DPI v2 comes from winit, so no manifest is
-      needed. *(test)*
+      needed.
 - [x] AppBar register, position and unregister on the primary monitor (5).
-      *(test)*
 - [x] Handle position, state, full-screen, display and DPI changes (5).
-      *(test: change scaling, plug or unplug a monitor, play a full-screen
-      video)*
 - [x] Guaranteed unregister: exit, close, Ctrl+C, end session, panic (5).
-      *(test: right-click > Quit; Ctrl+C in the console; sign out)*
 - [x] `--data-dir`, config loading, reload on change and from the menu,
       logging to `tasuki.log`.
 - [x] Single instance per data folder.
-- [x] Native right-click menu: Reload settings, Quit. *(test)*
+- [x] Native right-click menu: Reload settings, Quit.
 - [ ] Icon loading; copy the first Tabler icons, LICENSE and NOTICE.md
       (6.13). Moved to phase 3, where the first icon (the task panel button)
       is needed; it needs an SVG library, to be approved then.

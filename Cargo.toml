@@ -46,6 +46,11 @@ windows = { version = "0.101.0", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# The released program: slower to build, smaller and quicker to run.
+[profile.release]
+lto = true
+codegen-units = 1
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_debug_implementations = "warn"

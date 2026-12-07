@@ -92,3 +92,12 @@ source release:
   (WM_NCCALCSIZE), and Windows 11 draws its border there. The AppBar
   subclass answers WM_NCCALCSIZE itself. Check with the log line "window as
   egui sees it": inner should start at y 0.0, not 0.8.
+
+## Release builds leak build paths
+
+A plain `cargo build --release` puts the Cargo home (with the Windows user
+name) and the checkout path into `tasuki.exe`: panic locations of registry
+crates and the PDB path in the PE debug directory. `scripts/package.py`
+builds into `target/package` with `--remap-path-prefix` and
+`/PDBALTPATH:%_PDB%`, then refuses to package if any of those folders is
+still in the exe. Never hand out a `target/release` build.

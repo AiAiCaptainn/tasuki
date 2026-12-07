@@ -164,7 +164,8 @@ Tasuki).
       text wrapping under itself, quieter missing notes), and pills for the
       session, chores and extension items on the bar, with dimmed arrows in
       the current task.
-- [ ] README screenshots taken against the dummy vault, after the polish.
+- [x] README screenshots taken against the dummy vault, after the polish
+      (`scripts/demo-vault.py`, images in `docs/screenshots/`).
 - [x] Teach the human how GitHub Actions CI works, then set it up together
       (fmt, clippy, tests on `windows-latest`): `.github/workflows/ci.yml`
       runs `scripts\check.cmd` on Rust 1.99. Extensions stay local only for
@@ -173,5 +174,11 @@ Tasuki).
 - [ ] Re-check the name is still free on crates.io just before publishing
       (it was free on 2026-12-07).
 - [ ] Release build and packaging, including the third-party licence
-      notices of every bundled crate.
+      notices of every bundled crate. Built 2026-12-07, waiting on the
+      human's test of the zip: `scripts/package.py` (LTO release build with
+      build paths remapped and checked, zip with README, LICENSE and
+      THIRD-PARTY-LICENSES.txt), icon and version details embedded by
+      `crates/tasuki/build.rs` without a build crate,
+      `cargo run --example make_icon` remakes `assets/tasuki.ico`. A zip,
+      not an installer, for the first release.
 - [ ] Publish to GitHub (human only).

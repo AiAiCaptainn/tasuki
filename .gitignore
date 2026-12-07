@@ -7,3 +7,6 @@
 
 # Private notes, should any ever end up in here
 .private/
+
+# Release archives (scripts/package.py)
+/dist/

@@ -132,6 +132,13 @@ The program is `target\release\tasuki.exe`. Before committing, run
 `scripts\check.cmd`, which checks formatting, runs Clippy and runs the tests.
 The same checks run on GitHub for every push.
 
+To make a download, run `python scripts/package.py` (Python 3.10 or later).
+It builds the release and writes `dist\tasuki-<version>-windows-x64.zip`
+with the program, this README, the licence and `THIRD-PARTY-LICENSES.txt`,
+which carries the licence of every crate built into the program. After
+changing `assets/tasuki.svg`, run `cargo run --example make_icon` to remake
+the icon embedded in `tasuki.exe`.
+
 [plan.md](plan.md) describes the design, and [tasks.md](tasks.md) tracks
 progress.
 

@@ -30,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IsWindowVisible, RegisterWindowMessageW, SC_MINIMIZE, SIZE_MINIMIZED, STYLESTRUCT,
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos,
     ShowWindow, WINDOWPOS, WM_ACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION,
-    WM_NCDESTROY, WM_SIZE, WM_STYLECHANGING, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED,
+    WM_NCCALCSIZE, WM_NCDESTROY, WM_SIZE, WM_STYLECHANGING, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED,
     WM_WINDOWPOSCHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, w};
@@ -455,6 +455,14 @@ unsafe extern "system" fn subclass_proc(
                 }
             }
         }
+    }
+
+    // The whole window is ours to draw. winit gives borderless windows a
+    // one-pixel strip along the top for its drop shadow, and Windows 11
+    // draws its window border into that strip: a bright line along the top
+    // of the bar and the panel.
+    if message == WM_NCCALCSIZE && wparam.0 != 0 {
+        return LRESULT(0);
     }
 
     // Docked windows never get caption buttons back. winit recomputes the

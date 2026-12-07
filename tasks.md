@@ -15,27 +15,26 @@ human has tested it (AGENTS.md section 5).
       record the MSRV, add `rustfmt.toml` and clippy settings.
 - [x] Add a check script that runs fmt, clippy and tests
       (`scripts\check.cmd`).
-- [ ] Before adding the first dependency: decide with the human whether the
-      Cargo registry cache stays in the user's Cargo home or moves into the
-      repo (AGENTS.md section 2).
+- [x] Decide where Cargo's registry cache lives: the user's default Cargo
+      home (human, 2026-12-07).
 
 ## Phase 1: core logic (`tasuki-core`, fully unit-tested)
 
-- [ ] Config model with defaults, validation and error reporting (section 7).
-- [ ] Sessions: progress per session, current session, time left, humanised
+- [x] Config model with defaults, validation and error reporting (section 7).
+- [x] Sessions: progress per session, current session, time left, humanised
       duration (6.2).
-- [ ] Day periods with labels, including midnight crossings (6.3).
-- [ ] Date and time formatting with ordinals and 12/24-hour setting (6.1).
-- [ ] Moment.js date formats: supported tokens, literals, `/` subfolders,
+- [x] Day periods with labels, including midnight crossings (6.3).
+- [x] Date and time formatting with ordinals and 12/24-hour setting (6.1).
+- [x] Moment.js date formats: supported tokens, literals, `/` subfolders,
       ISO and locale weeks (6.4).
-- [ ] Period note paths for day, week, month and year (6.4).
-- [ ] Markdown task parser: tasks, nesting, open/done (6.4).
-- [ ] Current-task chain (6.5).
-- [ ] Toggle a task line safely, given expected line content (6.8).
-- [ ] Template placeholder substitution (6.6).
-- [ ] Chore evaluation from note history and manual history (6.7).
-- [ ] Dummy notes vault in `tests/fixtures/`, including `.obsidian`
-      settings files, with separate-folder and single-folder layouts.
+- [x] Period note paths for day, week, month and year (6.4).
+- [x] Markdown task parser: tasks, nesting, open/done (6.4).
+- [x] Current-task chain (6.5).
+- [x] Toggle a task line safely, given expected line content (6.8).
+- [x] Template placeholder substitution (6.6).
+- [x] Chore evaluation from note history and manual history (6.7).
+- [x] Dummy notes vaults in `tests/fixtures/`, with separate-folder and
+      single-folder layouts.
 
 ## Phase 2: platform shell (`tasuki`)
 
@@ -76,7 +75,8 @@ human has tested it (AGENTS.md section 5).
 
 - [ ] Settings window shell, validation and save (6.11).
 - [ ] Pages: Sessions, Day periods, Chores, Appearance.
-- [ ] Notes page, with "Import from Obsidian" (6.4).
+- [ ] Notes page, with "Import from Obsidian" (6.4). Add `.obsidian`
+      settings files to the fixture vaults first.
 - [ ] Pages: Sounds, Start with Windows, Extensions.
 
 ## Phase 7: remaining transplanted features

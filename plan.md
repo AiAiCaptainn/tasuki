@@ -47,8 +47,13 @@ labels) is user configuration, edited in a settings GUI.
   `// SAFETY:` comment.
 - Windows only. Per-monitor DPI awareness v2 via the application manifest.
 
-Proposed dependencies. Each still needs the human's approval at the moment it
-is added (AGENTS.md section 8); licences are re-checked then.
+Dependencies. **Added** ones were approved by the human; the rest are
+proposals that still need approval when they are added (AGENTS.md section
+8), with licences re-checked then. Cargo keeps its registry cache in the
+user's default Cargo home (human, 2026-12-07).
+
+Added (2026-12-07): `chrono` 0.4.45 (clock feature off in `tasuki-core`),
+`serde` 1.0.229, `toml` 1.2.3.
 
 | Crate | Purpose | Licence |
 | --- | --- | --- |
@@ -191,9 +196,13 @@ short debounce when the watcher reports a change. At midnight the watcher
 switches to the new day's (and, when they change, week's, month's and year's)
 files.
 
-Task syntax: lines whose trimmed text starts with `-`, `*` or `•`, then
-optional spaces, then `[ ]` (open) or `[x]`/`[X]` (done). Indentation
-defines nesting; a tab counts as four spaces.
+Task syntax: lines whose trimmed text starts with a bullet (`-`, `*`, `+`,
+`•`, or a number followed by `.` or `)`), then optional spaces, then `[ ]`
+(open), `[x]`/`[X]` (done) or `[c]` with another character (another status,
+which is neither open nor done), then non-empty text. Indentation defines
+nesting; a tab counts as four spaces. Lines in YAML front matter and fenced
+code blocks are never tasks. (The original accepted only `-`, `*`, `•` and
+lower-case `[x]`.)
 
 ### 6.5 Current task (left of the bar)
 
@@ -322,7 +331,8 @@ The source SVGs start with a metadata comment and draw with
 ## 7. Configuration and data
 
 - `config.toml` and `chores-done.toml` (manual chore history) in
-  `%APPDATA%\Tasuki\`.
+  `%APPDATA%\Tasuki\`. Chore history is keyed by chore name, so renaming a
+  chore in settings must carry its history over to the new name.
 - `--data-dir <path>` overrides it. During development, agents always run
   with `--data-dir dev-data` (git-ignored) and the dummy vault.
 - Invalid values are reported in the UI and their defaults used; the app

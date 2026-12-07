@@ -3,3 +3,16 @@
 //!
 //! Nothing here touches Win32, the GUI or the clock: callers pass "now" in,
 //! so every rule can be unit-tested (plan.md section 4).
+
+pub mod chores;
+pub mod clock;
+pub mod config;
+pub mod day_periods;
+pub mod duration;
+pub mod english;
+pub mod moment;
+pub mod notes;
+pub mod sessions;
+pub mod tasks;
+pub mod templates;
+pub mod time_of_day;

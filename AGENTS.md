@@ -49,7 +49,9 @@ repository's root.
 - Build output stays in the repo (`target/`). Tooling that must touch files
   outside the allowed folders (installing toolchains or global tools, editing
   user settings, `cargo install`) needs the human's explicit approval for that
-  specific action, every time.
+  specific action, every time. Exception (human, 2026-12-07): Cargo's own
+  registry cache and downloads in the user's default Cargo home are allowed
+  for approved dependencies.
 - At runtime the app may use the OS user data folder (that is the app's
   access, not the agent's). During development, agents run it with a
   git-ignored data folder inside the repo and never open the real one.

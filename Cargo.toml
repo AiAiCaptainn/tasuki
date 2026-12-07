@@ -12,6 +12,10 @@ publish = false
 # Dependencies are pinned here once approved (AGENTS.md section 8).
 [workspace.dependencies]
 tasuki-core = { path = "crates/tasuki-core" }
+# Approved by the human, 2026-12-07.
+chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

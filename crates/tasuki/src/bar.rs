@@ -216,15 +216,20 @@ pub fn show(
     actions
 }
 
-/// The button that opens and closes the task panel, highlighted while it is
-/// open.
+/// The button that opens and closes the task panel; its icon shows which
+/// it will do.
 fn task_panel_button(ui: &mut egui::Ui, open: bool) -> bool {
     let size = (ui.available_height() * 0.45).clamp(12.0, 28.0);
-    let icon = egui::Image::new(egui::include_image!("../../../assets/icons/list-check.svg"))
+    let source = if open {
+        egui::include_image!("../../../assets/icons/layout-sidebar-left-collapse.svg")
+    } else {
+        egui::include_image!("../../../assets/icons/layout-sidebar-left-expand.svg")
+    };
+    let icon = egui::Image::new(source)
         .tint(TEXT)
         .fit_to_exact_size(Vec2::splat(size));
-    ui.add(egui::Button::image(icon).frame(false).selected(open))
-        .on_hover_text("Tasks")
+    ui.add(egui::Button::image(icon).frame(false))
+        .on_hover_text(if open { "Hide tasks" } else { "Show tasks" })
         .clicked()
 }
 

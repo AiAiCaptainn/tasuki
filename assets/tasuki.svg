@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Tasuki's icon: a sash (tasuki) across a navy tile. Made for Tasuki; MIT, as the rest of the repository. -->
+  <defs>
+    <clipPath id="tile">
+      <rect x="4" y="4" width="56" height="56" rx="14"/>
+    </clipPath>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#16264A"/>
+  <g clip-path="url(#tile)">
+    <polygon points="-4,48 48,-4 53,-4 -4,53" fill="#4C7BD9"/>
+    <polygon points="-4,58 58,-4 74,-4 -4,74" fill="#8DB6FF"/>
+  </g>
+</svg>

@@ -4,15 +4,20 @@
 //! nothing is saved until they are fixed.
 
 use crate::autostart::Autostart;
-use crate::bar::ATTENTION;
 use crate::dialogs::{self, Pick};
 use crate::sound;
+use crate::theme::{
+    self, ACCENT, ATTENTION, CONTROL_BORDER, DIM, INPUT, SIDEBAR, TEXT, button, card, field, hint,
+    icon_button, icons, strong, toggle,
+};
 use chrono::{NaiveDate, NaiveTime, Timelike, Weekday};
 use eframe::egui::{
-    self, Color32, ComboBox, DragValue, Grid, RichText, ScrollArea, Slider, TextEdit,
-    ViewportBuilder, ViewportCommand, ViewportId,
+    self, Align, Align2, Color32, ComboBox, CornerRadius, DragValue, FontId, IconData, ImageSource,
+    Layout, Margin, RichText, ScrollArea, Sense, Slider, Stroke, TextEdit, ViewportBuilder,
+    ViewportCommand, ViewportId, vec2,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tasuki_core::appearance::{Appearance, Colour};
 use tasuki_core::chores::{Chore, ChoreSettings};
@@ -28,7 +33,10 @@ use tasuki_core::task_panel::TaskPanelSettings;
 const TITLE: &str = "Tasuki settings";
 /// How long after the last edit a valid change is saved.
 const SAVE_AFTER: Duration = Duration::from_millis(600);
-const DIM: Color32 = Color32::from_gray(150);
+/// Pages are easier to read when lines do not run the full width of a large
+/// window.
+const MAX_CONTENT_WIDTH: f32 = 760.0;
+const TIME_WIDTH: f32 = 64.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -64,6 +72,54 @@ impl Page {
             Self::Appearance => "Appearance",
             Self::Startup => "Start with Windows",
             Self::Extensions => "Extensions",
+        }
+    }
+
+    fn icon(self) -> ImageSource<'static> {
+        match self {
+            Self::Sessions => icons::sessions(),
+            Self::DayPeriods => icons::rest(),
+            Self::Chores => icons::chores(),
+            Self::Notes => icons::notes(),
+            Self::Sounds => icons::sounds(),
+            Self::Appearance => icons::appearance(),
+            Self::Startup => icons::startup(),
+            Self::Extensions => icons::extensions(),
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Sessions => {
+                "Your day in blocks. The bar shows the session you are in, the time left in it \
+                 and how far through the day you are. Sessions must be in order and must not \
+                 overlap."
+            }
+            Self::DayPeriods => {
+                "Quieter labels for the evening and the night, shown on the bar in place of \
+                 your sessions and tasks."
+            }
+            Self::Chores => {
+                "A chore appears on the bar once it is due, and turns yellow when overdue. It \
+                 counts as done on a day whose daily note has a ticked task containing one of \
+                 its keywords, or when you click it on the bar and choose \"Done today\"."
+            }
+            Self::Notes => {
+                "Tasuki reads tasks from your daily, weekly, monthly and yearly notes, for \
+                 example in an Obsidian vault."
+            }
+            Self::Sounds => {
+                "Sounds play on Windows' communications device, so other audio is turned down \
+                 while they play, as during a call. Tasuki comes with no sounds: choose your \
+                 own MP3 or WAV files."
+            }
+            Self::Appearance => "How the bar and the task panel look.",
+            Self::Startup => "Start Tasuki when you sign in to Windows.",
+            Self::Extensions => {
+                "Extensions are separate programs that add items to the bar. Tasuki starts \
+                 them, and starts them again if they stop. Only add programs you trust: they \
+                 run as you."
+            }
         }
     }
 
@@ -108,6 +164,7 @@ pub struct SettingsWindow {
     extension_args: Vec<String>,
     /// How each saved extension is doing (from the host).
     extension_statuses: Vec<String>,
+    icon: Option<Arc<IconData>>,
 }
 
 impl SettingsWindow {
@@ -128,6 +185,7 @@ impl SettingsWindow {
             autostart_entry: Ok(None),
             extension_args: Vec::new(),
             extension_statuses: Vec::new(),
+            icon: theme::app_icon().map(Arc::new),
         };
         window.reset(config);
         window
@@ -179,10 +237,16 @@ impl SettingsWindow {
         }
         self.extension_statuses = extension_statuses.to_vec();
         let id = ViewportId::from_hash_of("tasuki-settings");
-        let builder = ViewportBuilder::default()
+        let mut builder = ViewportBuilder::default()
             .with_title(TITLE)
-            .with_inner_size([820.0, 600.0])
-            .with_min_inner_size([620.0, 420.0]);
+            .with_inner_size([900.0, 640.0])
+            .with_min_inner_size([700.0, 460.0])
+            // A settings window has nothing to minimise or maximise for.
+            .with_minimize_button(false)
+            .with_maximize_button(false);
+        if let Some(icon) = &self.icon {
+            builder = builder.with_icon(icon.clone());
+        }
         if std::mem::take(&mut self.focus) {
             ctx.send_viewport_cmd_to(id, ViewportCommand::Focus);
         }
@@ -193,6 +257,14 @@ impl SettingsWindow {
         });
         if self.hwnd.is_none() {
             self.hwnd = dialogs::find_window(TITLE);
+            if let Some(hwnd) = self.hwnd {
+                crate::backdrop::title_bar_colours(
+                    hwnd,
+                    rgb(SIDEBAR),
+                    rgb(TEXT),
+                    rgb(CONTROL_BORDER),
+                );
+            }
         }
 
         let before = self.problems.len();
@@ -232,62 +304,36 @@ impl SettingsWindow {
     }
 
     fn contents(&mut self, ui: &mut egui::Ui, today: NaiveDate) {
-        for (style, font) in &mut ui.style_mut().text_styles {
-            if *style != egui::TextStyle::Small {
-                font.size = font.size.max(14.0);
-            }
-        }
+        theme::settings_style(ui.style_mut());
         let before = self.draft.clone();
 
         egui::Panel::left("settings-pages")
-            .exact_size(170.0)
+            .exact_size(220.0)
             .resizable(false)
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::NONE
+                    .fill(SIDEBAR)
+                    .inner_margin(Margin::symmetric(12, 18)),
+            )
+            .show(ui, |ui| self.sidebar(ui));
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme::BACKGROUND))
             .show(ui, |ui| {
-                ui.add_space(10.0);
-                for page in Page::ALL {
-                    let problems = self
-                        .problems
-                        .iter()
-                        .any(|p| page.sections().contains(&p.section.as_str()));
-                    let mut text = RichText::new(page.title());
-                    if problems {
-                        text = text.color(ATTENTION);
-                    }
-                    if ui.selectable_label(self.page == page, text).clicked() {
-                        self.page = page;
-                    }
-                }
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    egui::Frame::NONE
+                        .inner_margin(Margin {
+                            left: 32,
+                            right: 32,
+                            top: 22,
+                            bottom: 28,
+                        })
+                        .show(ui, |ui| {
+                            ui.set_max_width(MAX_CONTENT_WIDTH);
+                            self.page_contents(ui, today);
+                        });
+                });
             });
-        egui::Panel::bottom("settings-status")
-            .exact_size(36.0)
-            .resizable(false)
-            .show(ui, |ui| {
-                ui.horizontal_centered(|ui| self.status(ui));
-            });
-        egui::CentralPanel::default().show(ui, |ui| {
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                ui.heading(self.page.title());
-                ui.add_space(6.0);
-                for problem in self
-                    .problems
-                    .iter()
-                    .filter(|p| self.page.sections().contains(&p.section.as_str()))
-                {
-                    ui.label(RichText::new(&problem.message).color(ATTENTION));
-                }
-                ui.add_space(6.0);
-                match self.page {
-                    Page::Sessions => sessions_page(ui, &mut self.draft.sessions),
-                    Page::DayPeriods => self.day_periods_page(ui),
-                    Page::Chores => self.chores_page(ui),
-                    Page::Notes => self.notes_page(ui, today),
-                    Page::Sounds => self.sounds_page(ui),
-                    Page::Appearance => self.appearance_page(ui),
-                    Page::Startup => self.startup_page(ui),
-                    Page::Extensions => self.extensions_page(ui),
-                }
-            });
-        });
 
         if self.draft != before {
             self.last_edit = Instant::now();
@@ -295,118 +341,168 @@ impl SettingsWindow {
         }
     }
 
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            ui.add_space(8.0);
+            ui.label(RichText::new("Settings").heading());
+        });
+        ui.add_space(14.0);
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for page in Page::ALL {
+            let attention = self
+                .problems
+                .iter()
+                .any(|p| page.sections().contains(&p.section.as_str()));
+            if nav_item(ui, page, self.page == page, attention).clicked() {
+                self.page = page;
+            }
+        }
+        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+            ui.add_space(2.0);
+            self.status(ui);
+        });
+    }
+
     fn status(&self, ui: &mut egui::Ui) {
-        if let Some(error) = &self.save_error {
-            ui.label(RichText::new(error).color(ATTENTION));
+        let (source, colour, text) = if let Some(error) = &self.save_error {
+            (icons::attention(), ATTENTION, error.as_str())
         } else if !self.problems.is_empty() {
-            ui.label(
-                RichText::new("Not saved yet: fix the problems shown in yellow.").color(ATTENTION),
-            );
+            (
+                icons::attention(),
+                ATTENTION,
+                "Not saved yet: fix the problems shown in yellow.",
+            )
         } else if self.draft != self.saved {
-            ui.label(RichText::new("Saving…").color(DIM));
+            (icons::saved(), DIM, "Saving…")
         } else {
-            ui.label(RichText::new("All changes saved.").color(DIM));
+            (icons::saved(), DIM, "All changes saved")
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(8.0);
+            ui.add(theme::icon(source, colour));
+            ui.label(RichText::new(text).color(colour).small());
+        });
+    }
+
+    fn page_contents(&mut self, ui: &mut egui::Ui, today: NaiveDate) {
+        ui.label(RichText::new(self.page.title()).heading().color(TEXT));
+        ui.add_space(2.0);
+        ui.label(hint(self.page.description()));
+        for problem in self
+            .problems
+            .iter()
+            .filter(|p| self.page.sections().contains(&p.section.as_str()))
+        {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(theme::icon(icons::attention(), ATTENTION));
+                ui.label(RichText::new(&problem.message).color(ATTENTION));
+            });
+        }
+        ui.add_space(14.0);
+        match self.page {
+            Page::Sessions => sessions_page(ui, &mut self.draft.sessions),
+            Page::DayPeriods => self.day_periods_page(ui),
+            Page::Chores => self.chores_page(ui),
+            Page::Notes => self.notes_page(ui, today),
+            Page::Sounds => self.sounds_page(ui),
+            Page::Appearance => self.appearance_page(ui),
+            Page::Startup => self.startup_page(ui),
+            Page::Extensions => self.extensions_page(ui),
         }
     }
 
     fn day_periods_page(&mut self, ui: &mut egui::Ui) {
         let periods = &mut self.draft.day_periods;
-        ui.label(
-            RichText::new(
-                "While resting, the bar shows this label instead of the session and task. \
-                 At sleep time, it shows this label instead of the session progress.",
-            )
-            .color(DIM),
-        );
-        ui.add_space(8.0);
-        Grid::new("day-periods")
-            .num_columns(4)
-            .spacing([12.0, 10.0])
-            .show(ui, |ui| {
-                ui.label("");
-                ui.label("From");
-                ui.label("To");
-                ui.label("Label on the bar");
-                ui.end_row();
-                for (name, period) in [("Rest", &mut periods.rest), ("Sleep", &mut periods.sleep)] {
-                    ui.checkbox(&mut period.window.enabled, name);
-                    ui.add_enabled_ui(period.window.enabled, |ui| {
-                        time_edit(ui, (name, 0), &mut period.window.start)
+        for (name, explanation, period) in [
+            (
+                "Rest",
+                "The label replaces the session and the current task, and chores are hidden.",
+                &mut periods.rest,
+            ),
+            (
+                "Sleep",
+                "The label replaces the session progress.",
+                &mut periods.sleep,
+            ),
+        ] {
+            card(ui, |ui| {
+                toggle(ui, &mut period.window.enabled, strong(name));
+                ui.label(hint(explanation));
+                ui.add_enabled_ui(period.window.enabled, |ui| {
+                    window_times(ui, name, &mut period.window);
+                    field(ui, "Label on the bar", |ui| {
+                        text_box(ui, &mut period.label, 240.0, "")
                     });
-                    ui.add_enabled_ui(period.window.enabled, |ui| {
-                        time_edit(ui, (name, 1), &mut period.window.end)
-                    });
-                    ui.add_enabled_ui(period.window.enabled, |ui| {
-                        text_box(ui, &mut period.label, 220.0, "")
-                    });
-                    ui.end_row();
-                }
-                let late = &mut periods.very_late;
-                ui.checkbox(&mut late.enabled, "Very late");
-                window_times(ui, "very-late", late);
-                ui.label(RichText::new("The sleep label turns yellow").color(DIM));
-                ui.end_row();
+                });
             });
+            ui.add_space(12.0);
+        }
+        let late = &mut periods.very_late;
+        card(ui, |ui| {
+            toggle(ui, &mut late.enabled, strong("Very late"));
+            ui.label(hint(
+                "The sleep label turns yellow, as a nudge to go to bed.",
+            ));
+            ui.add_enabled_ui(late.enabled, |ui| window_times(ui, "very-late", late));
+        });
     }
 
     fn chores_page(&mut self, ui: &mut egui::Ui) {
         let chores = &mut self.draft.chores;
-        ui.label(
-            RichText::new(
-                "A chore appears on the bar once it is due, and turns yellow when overdue. \
-                 It counts as done on a day whose daily note has a ticked task containing \
-                 one of its keywords, or when you click it on the bar and choose \"Done today\".",
-            )
-            .color(DIM),
-        );
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.label("Search daily notes from the last");
-            ui.add(
-                DragValue::new(&mut chores.lookback_days)
-                    .range(1..=ChoreSettings::MAX_LOOKBACK_DAYS),
-            );
-            ui.label("days");
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Search daily notes from the last");
+                ui.add(
+                    DragValue::new(&mut chores.lookback_days)
+                        .range(1..=ChoreSettings::MAX_LOOKBACK_DAYS),
+                );
+                ui.label("days");
+            });
         });
-        ui.add_space(8.0);
+        ui.add_space(12.0);
         if self.keywords.len() != chores.list.len() {
             self.keywords = keyword_texts(chores);
         }
         let mut remove = None;
-        Grid::new("chores")
-            .num_columns(5)
-            .spacing([12.0, 8.0])
-            .show(ui, |ui| {
-                ui.label("Name");
-                ui.label("Keywords (comma-separated)");
-                ui.label("Show after (days)");
-                ui.label("Overdue after (days)");
-                ui.label("");
-                ui.end_row();
-                for (index, (chore, keywords)) in
-                    chores.list.iter_mut().zip(&mut self.keywords).enumerate()
-                {
-                    text_box(ui, &mut chore.name, 180.0, "name");
-                    if text_box(ui, keywords, 280.0, "keyword, another keyword").changed() {
-                        chore.keywords = split_keywords(keywords);
-                    }
-                    ui.add(DragValue::new(&mut chore.show_after_days).range(0..=3650));
-                    ui.add(DragValue::new(&mut chore.overdue_after_days).range(0..=3650));
-                    if ui.button("Remove").clicked() {
-                        remove = Some(index);
-                    }
-                    ui.end_row();
-                }
+        for (index, (chore, keywords)) in chores.list.iter_mut().zip(&mut self.keywords).enumerate()
+        {
+            ui.push_id(("chore", index), |ui| {
+                card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                        flexible_text(ui, &mut chore.name, "name", reserve);
+                        if icon_button(ui, icons::remove(), "Remove this chore").clicked() {
+                            remove = Some(index);
+                        }
+                    });
+                    field(ui, "Keywords", |ui| {
+                        if flexible_text(ui, keywords, "water the plants, watered", 0.0).changed() {
+                            chore.keywords = split_keywords(keywords);
+                        }
+                    });
+                    field(ui, "Due after", |ui| {
+                        ui.add(DragValue::new(&mut chore.show_after_days).range(0..=3650));
+                        ui.label("days, overdue after");
+                        ui.add(DragValue::new(&mut chore.overdue_after_days).range(0..=3650));
+                        ui.label("days");
+                    });
+                });
             });
+            ui.add_space(12.0);
+        }
         if let Some(index) = remove {
             chores.list.remove(index);
             self.keywords.remove(index);
         }
         if chores.list.is_empty() {
-            ui.label(RichText::new("No chores yet. Example: \"Water the plants\", keywords \"water the plants, watered\".").color(DIM));
+            ui.label(hint(
+                "No chores yet. For example: \"Plants\", with the keywords \"water the plants, \
+                 watered\".",
+            ));
+            ui.add_space(6.0);
         }
-        ui.add_space(6.0);
-        if ui.button("Add chore").clicked() {
+        if button(ui, icons::add(), "Add chore").clicked() {
             chores.list.push(Chore {
                 name: next_name("New chore", chores.list.iter().map(|c| c.name.as_str())),
                 ..Chore::default()
@@ -418,248 +514,184 @@ impl SettingsWindow {
     fn notes_page(&mut self, ui: &mut egui::Ui, today: NaiveDate) {
         let owner = self.hwnd;
         let notes = &mut self.draft.notes;
-        ui.label(
-            RichText::new(
-                "Tasuki reads tasks from your daily, weekly, monthly and yearly notes, \
-                 for example in an Obsidian vault.",
-            )
-            .color(DIM),
-        );
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.label("Notes folder");
-            let mut text = notes
-                .root
-                .as_ref()
-                .map(|root| root.display().to_string())
-                .unwrap_or_default();
-            if ui
-                .add(
-                    TextEdit::singleline(&mut text)
-                        .desired_width(380.0)
-                        .hint_text("for example D:\\Notes"),
-                )
-                .changed()
+
+        card(ui, |ui| {
+            ui.label(strong("Notes folder"));
+            ui.horizontal(|ui| {
+                let mut text = notes
+                    .root
+                    .as_ref()
+                    .map(|root| root.display().to_string())
+                    .unwrap_or_default();
+                let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                if flexible_text(ui, &mut text, "for example D:\\Notes", reserve).changed() {
+                    let text = text.trim();
+                    notes.root = (!text.is_empty()).then(|| PathBuf::from(text));
+                }
+                if icon_button(ui, icons::folder(), "Choose the notes folder").clicked()
+                    && let Some(folder) = dialogs::pick(owner, Pick::Folder, notes.root.as_deref())
+                {
+                    notes.root = Some(folder);
+                }
+            });
+            let root = notes.root.clone();
+            if let Some(root) = &root
+                && !root.is_dir()
             {
-                let text = text.trim();
-                notes.root = (!text.is_empty()).then(|| PathBuf::from(text));
+                ui.label(RichText::new("That folder does not exist.").color(ATTENTION));
             }
-            if ui.button("Browse…").clicked()
-                && let Some(folder) = dialogs::pick(owner, Pick::Folder, notes.root.as_deref())
-            {
-                notes.root = Some(folder);
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                let import =
+                    ui.add_enabled(root.is_some(), egui::Button::new("Import from Obsidian"));
+                if import.clicked()
+                    && let Some(root) = &root
+                {
+                    self.import_report = import_from_obsidian(notes, root);
+                }
+                ui.label(hint(
+                    "Copies the folders, names and templates from Obsidian's Daily notes and \
+                     Periodic Notes settings.",
+                ));
+            });
+            for line in &self.import_report {
+                ui.label(hint(line));
             }
         });
-        let root = notes.root.clone();
-        if let Some(root) = &root
-            && !root.is_dir()
-        {
-            ui.label(RichText::new("That folder does not exist.").color(ATTENTION));
-        }
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            let import = ui.add_enabled(root.is_some(), egui::Button::new("Import from Obsidian"));
-            if import.clicked()
-                && let Some(root) = &root
-            {
-                let read = |file: &str| std::fs::read_to_string(root.join(file)).ok();
-                let report = obsidian_import::import(
-                    notes,
-                    read(DAILY_NOTES_FILE).as_deref(),
-                    read(PERIODIC_NOTES_FILE).as_deref(),
+        ui.add_space(12.0);
+
+        card(ui, |ui| {
+            ui.label(strong("Opening notes"));
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut notes.open_with, OpenWith::Obsidian, "In Obsidian");
+                ui.selectable_value(
+                    &mut notes.open_with,
+                    OpenWith::DefaultApp,
+                    "In the default app for .md files",
                 );
-                self.import_report = if report.found_anything {
-                    report.messages
-                } else {
-                    let mut messages = vec![
-                        "No Obsidian note settings were found in this folder's .obsidian folder."
-                            .to_owned(),
-                    ];
-                    messages.extend(
-                        report
-                            .messages
-                            .into_iter()
-                            .filter(|m| !m.contains("left as it was")),
-                    );
-                    messages
-                };
-            }
-            ui.label(
-                RichText::new("Reads the Daily notes and Periodic Notes settings.").color(DIM),
-            );
-        });
-        for line in &self.import_report {
-            ui.label(RichText::new(line).color(DIM));
-        }
-
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            ui.label("Open notes with");
-            ui.radio_value(&mut notes.open_with, OpenWith::Obsidian, "Obsidian");
-            ui.radio_value(
-                &mut notes.open_with,
-                OpenWith::DefaultApp,
-                "The default app for .md files",
-            );
-        });
-        ui.label(
-            RichText::new(match notes.open_with {
+            });
+            ui.label(hint(match notes.open_with {
                 OpenWith::Obsidian => "Obsidian creates missing notes itself, with your templates.",
-                OpenWith::DefaultApp => "Missing notes are created from the template below first.",
-            })
-            .color(DIM),
-        );
-
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            ui.label("Weeks start on");
-            ComboBox::from_id_salt("first-day")
-                .selected_text(weekday_name(notes.week_rule.first_day))
-                .show_ui(ui, |ui| {
-                    for day in [Weekday::Mon, Weekday::Sun, Weekday::Sat] {
-                        ui.selectable_value(&mut notes.week_rule.first_day, day, weekday_name(day));
-                    }
-                });
-            ui.label("and week 1 has at least");
-            ui.add(DragValue::new(&mut notes.week_rule.min_days_in_first_week).range(1..=7));
-            ui.label("days of January");
+                OpenWith::DefaultApp => {
+                    "Tasuki creates a missing note from its template before opening it."
+                }
+            }));
         });
-        ui.label(
-            RichText::new("Used for `w`/`gggg` in formats. ISO weeks (`W`/`GGGG`) always start on Monday. Moment's English default: Sunday and 1.")
-                .color(DIM),
-        );
+        ui.add_space(12.0);
 
-        ui.add_space(10.0);
-        // One block per period: the fields wrap in a narrow window, and the
-        // long "Current note" line does not widen a column.
+        let root = notes.root.clone();
         for period in Period::ALL {
-            ui.add_space(8.0);
-            let note = notes.period_mut(period);
-            ui.checkbox(
-                &mut note.enabled,
-                RichText::new(period_name(period)).strong(),
-            );
-            ui.indent(("period", period_name(period)), |ui| {
-                ui.add_enabled_ui(note.enabled, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.y = 6.0;
-                        ui.label("Folder");
-                        text_box(ui, &mut note.folder, 170.0, "top folder");
-                        if ui
-                            .small_button("…")
-                            .on_hover_text("Choose a folder")
-                            .clicked()
+            ui.push_id(("period", period_name(period)), |ui| {
+                card(ui, |ui| {
+                    let enabled = &mut notes.period_mut(period).enabled;
+                    toggle(
+                        ui,
+                        enabled,
+                        strong(format!("{} notes", period_name(period))),
+                    );
+                    if !*enabled {
+                        return;
+                    }
+                    let note = notes.period_mut(period);
+                    ui.add_space(2.0);
+                    field(ui, "Folder", |ui| {
+                        let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                        flexible_text(ui, &mut note.folder, "the notes folder itself", reserve);
+                        if icon_button(ui, icons::folder(), "Choose a folder").clicked()
                             && let Some(root) = &root
                             && let Some(folder) =
                                 dialogs::pick(owner, Pick::Folder, Some(&root.join(&note.folder)))
                         {
-                            match dialogs::relative_to(root, &folder) {
-                                Some(relative) => note.folder = relative,
-                                None => tracing::info!(
-                                    "{} is outside the notes folder",
-                                    folder.display()
-                                ),
-                            }
+                            set_relative(root, &folder, &mut note.folder);
                         }
-                        ui.add_space(8.0);
-                        ui.label("Name format");
-                        text_box(ui, &mut note.format, 150.0, "");
-                        ui.add_space(8.0);
-                        ui.label("Template");
-                        text_box(ui, &mut note.template, 170.0, "none");
-                        if ui
-                            .small_button("…")
-                            .on_hover_text("Choose a template note")
-                            .clicked()
+                    });
+                    field(ui, "File name", |ui| {
+                        text_box(ui, &mut note.format, 200.0, "");
+                        ui.label(hint("date format"));
+                    });
+                    field(ui, "Template", |ui| {
+                        let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                        flexible_text(ui, &mut note.template, "none", reserve);
+                        if icon_button(ui, icons::folder(), "Choose a template note").clicked()
                             && let Some(root) = &root
                             && let Some(file) = dialogs::pick(owner, Pick::Note, Some(root))
                         {
-                            match dialogs::relative_to(root, &file) {
-                                Some(relative) => note.template = relative,
-                                None => {
-                                    tracing::info!("{} is outside the notes folder", file.display())
-                                }
-                            }
+                            set_relative(root, &file, &mut note.template);
                         }
                     });
+                    if period == Period::Week {
+                        let rule = &mut notes.week_rule;
+                        field(ui, "Weeks start on", |ui| {
+                            ComboBox::from_id_salt("first-day")
+                                .selected_text(weekday_name(rule.first_day))
+                                .show_ui(ui, |ui| {
+                                    for day in [Weekday::Mon, Weekday::Sun, Weekday::Sat] {
+                                        ui.selectable_value(
+                                            &mut rule.first_day,
+                                            day,
+                                            weekday_name(day),
+                                        );
+                                    }
+                                });
+                        });
+                        field(ui, "Week 1", |ui| {
+                            ui.label("has at least");
+                            ui.add(DragValue::new(&mut rule.min_days_in_first_week).range(1..=7));
+                            ui.label("days of January");
+                        });
+                        ui.label(hint(
+                            "For the w and gggg codes, as Obsidian's are: Sunday and 1 unless \
+                             changed. ISO weeks (W and GGGG) always start on Monday.",
+                        ));
+                    }
+                    ui.add_space(2.0);
+                    ui.label(note_preview(notes, period, today, root.as_deref()));
                 });
             });
-            let preview = match notes.note_path(period, today) {
-                Ok(Some(path)) => {
-                    let shown = root
-                        .as_deref()
-                        .and_then(|root| dialogs::relative_to(root, &path))
-                        .unwrap_or_else(|| path.display().to_string());
-                    let exists = if path.exists() {
-                        ""
-                    } else {
-                        " (not created yet)"
-                    };
-                    RichText::new(format!("Current note: {shown}{exists}")).color(DIM)
-                }
-                Ok(None) => RichText::new(if root.is_none() {
-                    "Set the notes folder first."
-                } else {
-                    "Off."
-                })
-                .color(DIM),
-                Err(error) => RichText::new(error.to_string()).color(ATTENTION),
-            };
-            ui.indent(("preview", period_name(period)), |ui| ui.label(preview));
+            ui.add_space(12.0);
         }
-        ui.add_space(6.0);
-        ui.label(
-            RichText::new(
-                "Name formats use Moment.js tokens, as in Obsidian; `/` makes subfolders.",
-            )
-            .color(DIM),
-        );
+        ui.label(hint(
+            "File names use the same date codes as Obsidian (Moment.js), such as YYYY-MM-DD. \
+             A / puts notes in dated folders.",
+        ));
     }
 
     fn sounds_page(&mut self, ui: &mut egui::Ui) {
         let owner = self.hwnd;
         let config = &mut self.draft;
-        ui.label(
-            RichText::new(
-                "A sound can play when a session starts, and when a session ends with no \
-                 other starting straight away. Sounds play on Windows' communications \
-                 device, so other audio is turned down while they play (as during a call). \
-                 Tasuki comes with no sounds: choose your own MP3 or WAV files.",
-            )
-            .color(DIM),
-        );
-        ui.add_space(8.0);
-        ui.checkbox(&mut config.sounds.enabled, "Play session sounds");
-        ui.add_space(8.0);
+        card(ui, |ui| {
+            toggle(
+                ui,
+                &mut config.sounds.enabled,
+                strong("Play session sounds"),
+            );
+            ui.label(hint(
+                "A session's sound plays when it starts. The last one plays when a session ends \
+                 and no other starts straight away.",
+            ));
+        });
+        ui.add_space(12.0);
         ui.add_enabled_ui(config.sounds.enabled, |ui| {
-            Grid::new("sounds")
-                .num_columns(2)
-                .spacing([12.0, 8.0])
-                .show(ui, |ui| {
-                    for (index, session) in config.sessions.iter_mut().enumerate() {
-                        ui.label(format!("{} starts", session.name));
+            card(ui, |ui| {
+                for (index, session) in config.sessions.iter_mut().enumerate() {
+                    field(ui, RichText::new(&session.name), |ui| {
                         sound_file(ui, owner, ("session-sound", index), &mut session.sound);
-                        ui.end_row();
-                    }
-                    ui.label("A session ends");
+                    });
+                }
+                if !config.sessions.is_empty() {
+                    ui.separator();
+                }
+                field(ui, "A session ends", |ui| {
                     sound_file(ui, owner, "ended-sound", &mut config.sounds.session_ended);
-                    ui.end_row();
                 });
+            });
         });
     }
 
     fn startup_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(
-            RichText::new(
-                "Start Tasuki when you sign in to Windows. This adds an entry for your \
-                 account only; it can also be turned off in Task Manager's Startup apps.",
-            )
-            .color(DIM),
-        );
-        ui.add_space(8.0);
         let ours = self.autostart.command().map(str::to_owned);
         let entry = self.autostart_entry.clone();
-        match (&entry, &ours) {
+        card(ui, |ui| match (&entry, &ours) {
             (Err(error), _) => {
                 ui.label(RichText::new(error).color(ATTENTION));
             }
@@ -668,13 +700,16 @@ impl SettingsWindow {
             }
             (Ok(entry), Ok(ours)) => {
                 let mut enabled = entry.is_some();
-                if ui.checkbox(&mut enabled, "Start with Windows").changed() {
+                if toggle(ui, &mut enabled, strong("Start with Windows")).changed() {
                     if let Err(error) = self.autostart.set(enabled) {
                         self.save_error = Some(error);
                     }
                     self.autostart_entry = Autostart::registered();
                 }
-                ui.add_space(6.0);
+                ui.label(hint(
+                    "This adds an entry for your account only. It can also be turned off in \
+                     Task Manager, under Startup apps.",
+                ));
                 match entry {
                     Some(entry) if entry != ours => {
                         ui.label(
@@ -691,33 +726,22 @@ impl SettingsWindow {
                         }
                     }
                     _ => {
-                        ui.label(RichText::new(format!("Runs: {ours}")).color(DIM));
+                        ui.label(hint(format!("Runs {ours}")).small());
                     }
                 }
                 if ours.contains(r"\target\") {
                     ui.label(
-                        RichText::new(
-                            "This is a development build; an installed copy would normally be used.",
-                        )
-                        .color(DIM),
+                        hint("This is a development build; an installed copy would normally be used.")
+                            .small(),
                     );
                 }
             }
-        }
+        });
     }
 
     fn extensions_page(&mut self, ui: &mut egui::Ui) {
         let owner = self.hwnd;
         let list = &mut self.draft.extensions;
-        ui.label(
-            RichText::new(
-                "Extensions are separate programs that add items to the bar, such as the \
-                 system monitor. Tasuki starts them, and starts them again if they stop. \
-                 Only add programs you trust: they run as you.",
-            )
-            .color(DIM),
-        );
-        ui.add_space(8.0);
         if self.extension_args.len() != list.len() {
             self.extension_args = list.iter().map(|e| join_args(&e.args)).collect();
         }
@@ -726,37 +750,43 @@ impl SettingsWindow {
         for (index, (extension, args)) in list.iter_mut().zip(&mut self.extension_args).enumerate()
         {
             ui.push_id(("extension", index), |ui| {
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut extension.enabled, "");
-                    ui.label("Program");
-                    text_box(ui, &mut extension.program, 360.0, "path to the program");
-                    if ui.button("Browse…").clicked() {
-                        let current = PathBuf::from(extension.program.trim());
-                        let start = current.parent().filter(|dir| dir.is_dir());
-                        if let Some(file) = dialogs::pick(owner, Pick::Program, start) {
-                            extension.program = file.display().to_string();
-                        }
-                    }
-                    if ui.button("Remove").clicked() {
-                        remove = Some(index);
-                    }
-                });
-                ui.indent("details", |ui| {
+                card(ui, |ui| {
+                    let program = PathBuf::from(extension.program.trim());
+                    let name = program
+                        .file_stem()
+                        .map(|stem| stem.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "New extension".to_owned());
                     ui.horizontal(|ui| {
-                        ui.label("Arguments");
-                        if text_box(ui, args, 360.0, "none").changed() {
+                        toggle(ui, &mut extension.enabled, strong(name));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if icon_button(ui, icons::remove(), "Remove this extension").clicked() {
+                                remove = Some(index);
+                            }
+                        });
+                    });
+                    field(ui, "Program", |ui| {
+                        let reserve = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+                        flexible_text(ui, &mut extension.program, "path to the program", reserve);
+                        if icon_button(ui, icons::folder(), "Choose the program").clicked() {
+                            let start = program.parent().filter(|dir| dir.is_dir());
+                            if let Some(file) = dialogs::pick(owner, Pick::Program, start) {
+                                extension.program = file.display().to_string();
+                            }
+                        }
+                    });
+                    field(ui, "Arguments", |ui| {
+                        if flexible_text(ui, args, "none", 0.0).changed() {
                             extension.args = split_args(args);
                         }
                     });
-                    let program = PathBuf::from(extension.program.trim());
                     let status = if !extension.program.trim().is_empty() && !program.is_file() {
                         RichText::new("Program not found.").color(ATTENTION)
                     } else if saved.get(index) != Some(extension) {
-                        RichText::new("Starts when the change is saved.").color(DIM)
+                        hint("Starts when the change is saved.")
                     } else {
                         match self.extension_statuses.get(index) {
                             Some(status) if status.starts_with("Running") || status == "Off." => {
-                                RichText::new(status).color(DIM)
+                                hint(status)
                             }
                             Some(status) => RichText::new(status).color(ATTENTION),
                             None => RichText::new(""),
@@ -765,16 +795,17 @@ impl SettingsWindow {
                     ui.label(status);
                 });
             });
-            ui.add_space(8.0);
+            ui.add_space(12.0);
         }
         if let Some(index) = remove {
             list.remove(index);
             self.extension_args.remove(index);
         }
         if list.is_empty() {
-            ui.label(RichText::new("No extensions yet.").color(DIM));
+            ui.label(hint("No extensions yet."));
+            ui.add_space(6.0);
         }
-        if ui.button("Add extension").clicked() {
+        if button(ui, icons::add(), "Add extension").clicked() {
             list.push(ExtensionConfig::default());
             self.extension_args.push(String::new());
         }
@@ -782,11 +813,9 @@ impl SettingsWindow {
 
     fn appearance_page(&mut self, ui: &mut egui::Ui) {
         let config = &mut self.draft;
-        Grid::new("appearance")
-            .num_columns(2)
-            .spacing([16.0, 10.0])
-            .show(ui, |ui| {
-                ui.label("Bar height");
+        card(ui, |ui| {
+            ui.label(strong("Bar"));
+            field(ui, "Height", |ui| {
                 ui.add(
                     Slider::new(
                         &mut config.appearance.height,
@@ -794,32 +823,40 @@ impl SettingsWindow {
                     )
                     .suffix(" px"),
                 );
-                ui.end_row();
-
-                ui.label("Glass (blur behind the bar)");
-                ui.checkbox(&mut config.appearance.blur, "");
-                ui.end_row();
-
-                ui.label("Tint colour");
+            });
+            field(ui, "Glass", |ui| {
+                toggle(
+                    ui,
+                    &mut config.appearance.blur,
+                    "Blur what is behind the bar",
+                );
+            });
+            field(ui, "Tint colour", |ui| {
                 let tint = config.appearance.tint;
                 let mut rgb = [tint.r, tint.g, tint.b];
                 if egui::color_picker::color_edit_button_srgb(ui, &mut rgb).changed() {
                     config.appearance.tint = Colour::rgb(rgb[0], rgb[1], rgb[2]);
                 }
-                ui.end_row();
-
-                ui.label("Tint strength");
-                ui.add(Slider::new(&mut config.appearance.opacity, 0.0..=1.0));
-                ui.end_row();
-
-                ui.label("Clock");
-                ui.horizontal(|ui| {
-                    ui.radio_value(&mut config.clock, ClockStyle::TwelveHour, "12-hour");
-                    ui.radio_value(&mut config.clock, ClockStyle::TwentyFourHour, "24-hour");
-                });
-                ui.end_row();
-
-                ui.label("Task panel width");
+            });
+            field(ui, "Tint strength", |ui| {
+                ui.add(
+                    Slider::new(&mut config.appearance.opacity, 0.0..=1.0)
+                        .custom_formatter(|value, _| format!("{:.0} %", value * 100.0))
+                        .custom_parser(|text| {
+                            let text = text.trim().trim_end_matches('%').trim();
+                            text.parse::<f64>().ok().map(|percent| percent / 100.0)
+                        }),
+                );
+            });
+            field(ui, "Clock", |ui| {
+                ui.selectable_value(&mut config.clock, ClockStyle::TwelveHour, "12-hour");
+                ui.selectable_value(&mut config.clock, ClockStyle::TwentyFourHour, "24-hour");
+            });
+        });
+        ui.add_space(12.0);
+        card(ui, |ui| {
+            ui.label(strong("Task panel"));
+            field(ui, "Width", |ui| {
                 ui.add(
                     Slider::new(
                         &mut config.task_panel.width,
@@ -827,56 +864,94 @@ impl SettingsWindow {
                     )
                     .suffix(" px"),
                 );
-                ui.end_row();
-
-                ui.label("Task panel");
-                ui.checkbox(&mut config.task_panel.hide_done, "Hide ticked tasks");
-                ui.end_row();
             });
+            field(ui, "Ticked tasks", |ui| {
+                toggle(ui, &mut config.task_panel.hide_done, "Hide them");
+            });
+        });
     }
 }
 
+/// One page in the sidebar: icon and name, highlighted when selected and
+/// yellow when the page has problems.
+fn nav_item(ui: &mut egui::Ui, page: Page, selected: bool, attention: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+    let fill = if selected {
+        ACCENT.gamma_multiply(0.16)
+    } else if response.hovered() {
+        Color32::from_white_alpha(8)
+    } else {
+        Color32::TRANSPARENT
+    };
+    let colour = if attention {
+        ATTENTION
+    } else if selected {
+        ACCENT
+    } else {
+        TEXT
+    };
+    if ui.is_rect_visible(rect) {
+        ui.painter().rect_filled(rect, CornerRadius::same(8), fill);
+        let icon_rect = egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 20.0, rect.center().y),
+            vec2(18.0, 18.0),
+        );
+        egui::Image::new(page.icon())
+            .tint(colour)
+            .paint_at(ui, icon_rect);
+        ui.painter().text(
+            egui::pos2(rect.left() + 40.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            page.title(),
+            FontId::proportional(14.0),
+            colour,
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 fn sessions_page(ui: &mut egui::Ui, sessions: &mut Vec<Session>) {
-    ui.label(
-        RichText::new(
-            "The day is split into sessions; the bar shows the current one, the time left \
-             and everyone's progress. Sessions must be in order and must not overlap.",
-        )
-        .color(DIM),
-    );
-    ui.add_space(8.0);
     enum Action {
         Remove(usize),
         Up(usize),
     }
     let mut action = None;
-    Grid::new("sessions")
-        .num_columns(4)
-        .spacing([12.0, 8.0])
-        .show(ui, |ui| {
-            ui.label("Name");
-            ui.label("Start");
-            ui.label("End");
-            ui.label("");
-            ui.end_row();
+    if !sessions.is_empty() {
+        card(ui, |ui| {
+            let button = ui.spacing().interact_size.y;
+            let gap = ui.spacing().item_spacing.x;
+            let name_width = (ui.available_width() - 2.0 * TIME_WIDTH - 2.0 * button - 5.0 * gap)
+                .clamp(140.0, 360.0);
+            ui.horizontal(|ui| {
+                for (text, width) in [
+                    ("Name", name_width),
+                    ("Starts", TIME_WIDTH),
+                    ("Ends", TIME_WIDTH),
+                ] {
+                    ui.add_sized(
+                        [width, 16.0],
+                        egui::Label::new(hint(text).small()).halign(Align::Min),
+                    );
+                }
+            });
             for (index, session) in sessions.iter_mut().enumerate() {
-                text_box(ui, &mut session.name, 200.0, "name");
-                time_edit(ui, ("session-start", index), &mut session.start);
-                time_edit(ui, ("session-end", index), &mut session.end);
                 ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(index > 0, egui::Button::new("Move up"))
-                        .clicked()
-                    {
-                        action = Some(Action::Up(index));
-                    }
-                    if ui.button("Remove").clicked() {
+                    text_box(ui, &mut session.name, name_width, "name");
+                    time_edit(ui, ("session-start", index), &mut session.start);
+                    time_edit(ui, ("session-end", index), &mut session.end);
+                    ui.add_enabled_ui(index > 0, |ui| {
+                        if icon_button(ui, icons::up(), "Move up").clicked() {
+                            action = Some(Action::Up(index));
+                        }
+                    });
+                    if icon_button(ui, icons::remove(), "Remove this session").clicked() {
                         action = Some(Action::Remove(index));
                     }
                 });
-                ui.end_row();
             }
         });
+        ui.add_space(12.0);
+    }
     match action {
         Some(Action::Remove(index)) => {
             sessions.remove(index);
@@ -884,8 +959,7 @@ fn sessions_page(ui: &mut egui::Ui, sessions: &mut Vec<Session>) {
         Some(Action::Up(index)) => sessions.swap(index - 1, index),
         None => {}
     }
-    ui.add_space(6.0);
-    if ui.button("Add session").clicked() {
+    if button(ui, icons::add(), "Add session").clicked() {
         let start = sessions.last().map_or(NaiveTime::MIN, |last| last.end);
         let end = start
             .overflowing_add_signed(chrono::TimeDelta::hours(1))
@@ -899,7 +973,68 @@ fn sessions_page(ui: &mut egui::Ui, sessions: &mut Vec<Session>) {
     }
 }
 
-/// A sound file's path with Browse and Play buttons.
+/// Fills in the notes settings from the vault's Obsidian settings, and
+/// returns what happened, for the page to show.
+fn import_from_obsidian(notes: &mut tasuki_core::notes::NotesSettings, root: &Path) -> Vec<String> {
+    let read = |file: &str| std::fs::read_to_string(root.join(file)).ok();
+    let report = obsidian_import::import(
+        notes,
+        read(DAILY_NOTES_FILE).as_deref(),
+        read(PERIODIC_NOTES_FILE).as_deref(),
+    );
+    if report.found_anything {
+        return report.messages;
+    }
+    let mut messages =
+        vec!["No Obsidian note settings were found in this folder's .obsidian folder.".to_owned()];
+    messages.extend(
+        report
+            .messages
+            .into_iter()
+            .filter(|m| !m.contains("left as it was")),
+    );
+    messages
+}
+
+/// Where today's (this week's...) note is, and whether it exists yet.
+fn note_preview(
+    notes: &tasuki_core::notes::NotesSettings,
+    period: Period,
+    today: NaiveDate,
+    root: Option<&Path>,
+) -> RichText {
+    match notes.note_path(period, today) {
+        Ok(Some(path)) => {
+            let shown = root
+                .and_then(|root| dialogs::relative_to(root, &path))
+                .unwrap_or_else(|| path.display().to_string());
+            let missing = if path.exists() {
+                ""
+            } else {
+                " (not created yet)"
+            };
+            hint(format!("{}: {shown}{missing}", current_name(period))).small()
+        }
+        Ok(None) => hint(if root.is_none() {
+            "Choose the notes folder first."
+        } else {
+            "Off."
+        })
+        .small(),
+        Err(error) => RichText::new(error.to_string()).color(ATTENTION),
+    }
+}
+
+/// Stores `chosen` relative to the notes folder, as the settings expect.
+fn set_relative(root: &Path, chosen: &Path, setting: &mut String) {
+    match dialogs::relative_to(root, chosen) {
+        Some(relative) => *setting = relative,
+        None => tracing::info!("{} is outside the notes folder", chosen.display()),
+    }
+}
+
+/// A sound file: its name in a box (the full path in the tooltip), with
+/// buttons to choose, play and clear it.
 fn sound_file(
     ui: &mut egui::Ui,
     owner: Option<windows::Win32::Foundation::HWND>,
@@ -907,78 +1042,155 @@ fn sound_file(
     path: &mut String,
 ) {
     ui.push_id(id, |ui| {
-        ui.horizontal(|ui| {
-            text_box(ui, path, 360.0, "no sound");
-            if ui.button("Browse…").clicked() {
-                let current = PathBuf::from(path.trim());
-                let start = current.parent().filter(|dir| dir.is_dir());
-                if let Some(file) = dialogs::pick(owner, Pick::Sound, start) {
-                    *path = file.display().to_string();
-                }
+        let file = PathBuf::from(path.trim());
+        let set = !path.trim().is_empty();
+        let button = ui.spacing().interact_size.y;
+        let gap = ui.spacing().item_spacing.x;
+        let width = (ui.available_width() - 3.0 * (button + gap)).max(140.0);
+        let (text, colour) = if !set {
+            ("No sound".to_owned(), DIM)
+        } else if file.is_file() {
+            (file_name(&file), TEXT)
+        } else {
+            (format!("{} (not found)", file_name(&file)), ATTENTION)
+        };
+        let response = egui::Frame::NONE
+            .fill(INPUT)
+            .stroke(Stroke::new(1.0, CONTROL_BORDER))
+            .corner_radius(CornerRadius::same(6))
+            .inner_margin(Margin::symmetric(8, 0))
+            .show(ui, |ui| {
+                ui.set_width(width - 16.0);
+                ui.set_height(button - 2.0);
+                ui.add(
+                    egui::Label::new(RichText::new(text).color(colour))
+                        .truncate()
+                        .selectable(false),
+                );
+            })
+            .response;
+        if set {
+            response.on_hover_text(path.trim());
+        }
+        if icon_button(ui, icons::folder(), "Choose a sound").clicked() {
+            let start = file.parent().filter(|dir| dir.is_dir());
+            if let Some(chosen) = dialogs::pick(owner, Pick::Sound, start) {
+                *path = chosen.display().to_string();
             }
-            let file = PathBuf::from(path.trim());
-            if ui
-                .add_enabled(!path.trim().is_empty(), egui::Button::new("Play"))
-                .clicked()
-            {
+        }
+        ui.add_enabled_ui(set && file.is_file(), |ui| {
+            if icon_button(ui, icons::play(), "Play").clicked() {
                 sound::play(file.clone());
             }
-            if !path.trim().is_empty() && !file.is_file() {
-                ui.label(RichText::new("File not found").color(ATTENTION));
+        });
+        ui.add_enabled_ui(set, |ui| {
+            if icon_button(ui, icons::remove(), "No sound").clicked() {
+                path.clear();
             }
         });
     });
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+/// The height of one-line text boxes, to line up with buttons.
+fn box_height(ui: &egui::Ui) -> f32 {
+    ui.spacing()
+        .interact_size
+        .y
+        .max(ui.text_style_height(&egui::TextStyle::Body) + 8.0)
 }
 
 /// A one-line text box of a fixed width. (`desired_width` is not enough in
 /// a grid: the cell is only as wide as the column was last frame, so boxes
 /// start narrow and stay narrow.)
 fn text_box(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str) -> egui::Response {
-    let height = ui
-        .spacing()
-        .interact_size
-        .y
-        .max(ui.text_style_height(&egui::TextStyle::Body) + 8.0);
-    ui.add_sized([width, height], TextEdit::singleline(text).hint_text(hint))
+    let height = box_height(ui);
+    ui.add_sized(
+        [width, height],
+        TextEdit::singleline(text)
+            .hint_text(hint)
+            .margin(Margin::symmetric(8, 4))
+            .align(Align2::LEFT_CENTER),
+    )
 }
 
-/// Start and end of a time window, greyed out when it is off.
+/// A one-line text box filling the row, less `reserve` for what follows it.
+fn flexible_text(ui: &mut egui::Ui, text: &mut String, hint: &str, reserve: f32) -> egui::Response {
+    let width = (ui.available_width() - reserve).max(120.0);
+    text_box(ui, text, width, hint)
+}
+
+/// "From [time] to [time]" for a time window.
 fn window_times(ui: &mut egui::Ui, id: &str, window: &mut TimeWindow) {
-    ui.add_enabled_ui(window.enabled, |ui| {
-        time_edit(ui, (id, 0), &mut window.start)
+    field(ui, "From", |ui| {
+        time_edit(ui, (id, 0), &mut window.start);
+        ui.label("to");
+        time_edit(ui, (id, 1), &mut window.end);
     });
-    ui.add_enabled_ui(window.enabled, |ui| time_edit(ui, (id, 1), &mut window.end));
 }
 
-/// Hours and minutes as two drag values (drag, or click and type).
+/// A time as one `HH:MM` box. Typing a full time applies it straight away;
+/// anything else is tidied up (or put back) when the box loses focus.
 fn time_edit(ui: &mut egui::Ui, id: impl egui::AsIdSalt, time: &mut NaiveTime) {
-    ui.push_id(id, |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let mut hour = time.hour();
-            let mut minute = time.minute();
-            let two_digits = |value: f64, _| format!("{value:02.0}");
-            let changed = ui
-                .add(
-                    DragValue::new(&mut hour)
-                        .range(0..=23)
-                        .custom_formatter(two_digits),
-                )
-                .changed()
-                | {
-                    ui.label(":");
-                    ui.add(
-                        DragValue::new(&mut minute)
-                            .range(0..=59)
-                            .custom_formatter(two_digits),
-                    )
-                    .changed()
-                };
-            if changed && let Some(new) = NaiveTime::from_hms_opt(hour, minute, 0) {
-                *time = new;
-            }
-        });
-    });
+    let id = ui.make_persistent_id(id);
+    let shown = || format!("{:02}:{:02}", time.hour(), time.minute());
+    let mut text = ui
+        .data(|data| data.get_temp::<String>(id))
+        .unwrap_or_else(shown);
+    let height = box_height(ui);
+    let valid = parse_time(&text).is_some();
+    let mut edit = TextEdit::singleline(&mut text)
+        .id(id)
+        .char_limit(5)
+        .align(Align2::CENTER_CENTER)
+        .margin(Margin::symmetric(4, 4));
+    if !valid {
+        edit = edit.text_color(ATTENTION);
+    }
+    let response = ui
+        .add_sized([TIME_WIDTH, height], edit)
+        .on_hover_text("24-hour time, such as 09:30");
+    if response.changed()
+        && text.len() >= 4
+        && let Some(new) = parse_time(&text)
+    {
+        *time = new;
+    }
+    if response.has_focus() {
+        ui.data_mut(|data| data.insert_temp(id, text));
+    } else {
+        if response.lost_focus()
+            && let Some(new) = parse_time(&text)
+        {
+            *time = new;
+        }
+        ui.data_mut(|data| data.remove::<String>(id));
+    }
+}
+
+/// Reads `9`, `09`, `930`, `0930`, `9:30` or `09:30` as a time of day.
+fn parse_time(text: &str) -> Option<NaiveTime> {
+    let text = text.trim();
+    let (hours, minutes) = match text.split_once(':') {
+        Some((hours, minutes)) => (hours, minutes),
+        None if text.len() <= 2 => (text, "0"),
+        None if text.len() <= 4 => text.split_at(text.len() - 2),
+        None => return None,
+    };
+    let all_digits = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit());
+    if !all_digits(hours) || !all_digits(minutes) || minutes.len() > 2 {
+        return None;
+    }
+    NaiveTime::from_hms_opt(hours.parse().ok()?, minutes.parse().ok()?, 0)
+}
+
+fn rgb(colour: Color32) -> [u8; 3] {
+    [colour.r(), colour.g(), colour.b()]
 }
 
 fn keyword_texts(chores: &ChoreSettings) -> Vec<String> {
@@ -1032,6 +1244,15 @@ fn period_name(period: Period) -> &'static str {
     }
 }
 
+fn current_name(period: Period) -> &'static str {
+    match period {
+        Period::Day => "Today's note",
+        Period::Week => "This week's note",
+        Period::Month => "This month's note",
+        Period::Year => "This year's note",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1049,5 +1270,21 @@ mod tests {
             next_name("Session", ["session", "Session 2"].into_iter()),
             "Session 3"
         );
+    }
+
+    #[test]
+    fn times_can_be_typed_loosely() {
+        let t = |h, m| NaiveTime::from_hms_opt(h, m, 0);
+        assert_eq!(parse_time("09:30"), t(9, 30));
+        assert_eq!(parse_time("9:30"), t(9, 30));
+        assert_eq!(parse_time("930"), t(9, 30));
+        assert_eq!(parse_time("2300"), t(23, 0));
+        assert_eq!(parse_time("7"), t(7, 0));
+        assert_eq!(parse_time(" 18 "), t(18, 0));
+        assert_eq!(parse_time("24:00"), None);
+        assert_eq!(parse_time("9:5x"), None);
+        assert_eq!(parse_time("9:"), None);
+        assert_eq!(parse_time(""), None);
+        assert_eq!(parse_time("12345"), None);
     }
 }

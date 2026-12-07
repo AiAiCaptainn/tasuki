@@ -355,6 +355,11 @@ protocol:
 ### 6.11 Settings window
 
 An ordinary (non-AppBar) egui window, opened from the bar's right-click menu.
+It has only a close button and Tasuki's own icon (`assets/tasuki.svg`).
+Its look (and popups') comes from `theme.rs`: dark blue-greys that sit with
+the bar's navy, a soft blue accent, yellow only for attention; pages are
+cards in a column at most 760 px wide; on/off settings are toggle switches.
+Text is Segoe UI Variable (Windows 11), falling back to Segoe UI.
 Pages: Sessions, Day periods, Chores, Notes, Sounds, Appearance (height,
 tint colour and opacity, blur), Start with Windows, Extensions.
 

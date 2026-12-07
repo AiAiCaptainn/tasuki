@@ -12,8 +12,9 @@ use std::ffi::c_void;
 use tasuki_core::appearance::Appearance;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{
-    DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DWMWA_BORDER_COLOR,
-    DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+    DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR,
+    DWMWA_TEXT_COLOR, DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea,
+    DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
@@ -50,12 +51,17 @@ struct CompositionData {
 
 type SetWindowCompositionAttribute = unsafe extern "system" fn(HWND, *mut CompositionData) -> BOOL;
 
+/// The window styles that make Windows draw a caption with minimise,
+/// maximise and close buttons. The docked windows never have them; the
+/// AppBar layer also refuses them if anything adds them back later.
+pub const CAPTION_STYLES: u32 = WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
+
 /// Removes the accent-coloured border Windows 11 draws around windows, and
 /// the caption-button styles: with the frame extended over the whole bar
 /// (see [`set_blur`]), Windows would otherwise draw minimise, maximise and
 /// close buttons on it.
 pub fn hide_frame(hwnd: HWND) {
-    let unwanted = (WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0) as isize;
+    let unwanted = CAPTION_STYLES as isize;
     // SAFETY: changes the styles of our own window, then tells Windows to
     // redraw its frame; size, position and z-order are left alone.
     unsafe {
@@ -87,6 +93,32 @@ pub fn hide_frame(hwnd: HWND) {
     if let Err(error) = result {
         // Windows 10 draws no such border.
         tracing::debug!("could not hide the window border: {error}");
+    }
+}
+
+/// Colours an ordinary window's title bar and border to match the app
+/// (Windows 11; Windows 10 keeps its own).
+pub fn title_bar_colours(hwnd: HWND, caption: [u8; 3], text: [u8; 3], border: [u8; 3]) {
+    let colour_ref = |[r, g, b]: [u8; 3]| u32::from(b) << 16 | u32::from(g) << 8 | u32::from(r);
+    for (attribute, colour) in [
+        (DWMWA_CAPTION_COLOR, caption),
+        (DWMWA_TEXT_COLOR, text),
+        (DWMWA_BORDER_COLOR, border),
+    ] {
+        let value = colour_ref(colour);
+        // SAFETY: sets a DWM attribute on our own window from a live value.
+        let result = unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                attribute,
+                (&raw const value).cast(),
+                size_of_val(&value) as u32,
+            )
+        };
+        if let Err(error) = result {
+            tracing::debug!("could not colour the title bar: {error}");
+            return;
+        }
     }
 }
 

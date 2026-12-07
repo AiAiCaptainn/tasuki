@@ -7,6 +7,7 @@
 //! and `WM_ENDSESSION`. A bar that crashes must not leave reserved space
 //! behind.
 
+use crate::backdrop::CAPTION_STYLES;
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
@@ -25,12 +26,12 @@ use windows::Win32::UI::Shell::{
     DefSubclassProc, RemoveWindowSubclass, SHAppBarMessage, SetWindowSubclass,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST, IsIconic,
-    IsWindowVisible, RegisterWindowMessageW, SC_MINIMIZE, SIZE_MINIMIZED, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
-    WM_ACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_NCDESTROY, WM_SIZE,
-    WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST, IsIconic,
+    IsWindowVisible, RegisterWindowMessageW, SC_MINIMIZE, SIZE_MINIMIZED, STYLESTRUCT,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, WINDOWPOS, WM_ACTIVATE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION,
+    WM_NCDESTROY, WM_SIZE, WM_STYLECHANGING, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED,
+    WM_WINDOWPOSCHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, w};
 
@@ -453,6 +454,19 @@ unsafe extern "system" fn subclass_proc(
                     pos.flags &= !(SWP_NOMOVE | SWP_NOSIZE);
                 }
             }
+        }
+    }
+
+    // Docked windows never get caption buttons back. winit recomputes the
+    // window's styles now and then (for example on some resizes), which
+    // brought minimise, maximise and close back over the clock.
+    if message == WM_STYLECHANGING && wparam.0 as i32 == GWL_STYLE.0 {
+        // SAFETY: for this message and wParam, lParam points to a
+        // STYLESTRUCT the caller owns for the duration of the call.
+        let styles = unsafe { &mut *(lparam.0 as *mut STYLESTRUCT) };
+        if styles.styleNew & CAPTION_STYLES != 0 {
+            tracing::debug!("kept the caption buttons off the {}", dock.name());
+            styles.styleNew &= !CAPTION_STYLES;
         }
     }
 

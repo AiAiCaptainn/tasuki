@@ -10,5 +10,21 @@ white.
 
 Icons used:
 
+- `alert-triangle`
+- `arrow-up`
+- `check`
+- `checklist`
 - `chevron-down`
-- `list-check`
+- `clock-hour-4`
+- `folder-open`
+- `layout-sidebar-left-collapse`
+- `layout-sidebar-left-expand`
+- `moon`
+- `notes`
+- `palette`
+- `player-play`
+- `plus`
+- `power`
+- `puzzle`
+- `trash`
+- `volume`

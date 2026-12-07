@@ -1,0 +1,300 @@
+//! Tasuki's look outside the bar itself: colours, widget styling and a few
+//! small widgets (toggle switches, cards, icon buttons) shared by the
+//! settings window and the task panel.
+//!
+//! The colours are dark blue-greys that sit with the bar's default navy
+//! tint, with a soft blue accent. Yellow stays reserved for things that need
+//! attention, and there is no red (plan.md 2).
+
+use crate::fonts;
+use eframe::egui::{
+    self, Align, Color32, CornerRadius, FontFamily, FontId, IconData, ImageSource, Layout, Margin,
+    Response, RichText, Sense, Shadow, Stroke, TextStyle, Vec2, Visuals, vec2,
+};
+
+pub const BACKGROUND: Color32 = Color32::from_rgb(0x11, 0x15, 0x1D);
+pub const SIDEBAR: Color32 = Color32::from_rgb(0x0D, 0x10, 0x17);
+pub const CARD: Color32 = Color32::from_rgb(0x17, 0x1C, 0x27);
+pub const CARD_BORDER: Color32 = Color32::from_rgb(0x22, 0x29, 0x37);
+pub const INPUT: Color32 = Color32::from_rgb(0x0B, 0x0E, 0x14);
+pub const CONTROL: Color32 = Color32::from_rgb(0x22, 0x29, 0x37);
+pub const CONTROL_HOVER: Color32 = Color32::from_rgb(0x2C, 0x35, 0x47);
+pub const CONTROL_BORDER: Color32 = Color32::from_rgb(0x2B, 0x33, 0x44);
+pub const TEXT: Color32 = Color32::from_rgb(0xE4, 0xE8, 0xF0);
+pub const DIM: Color32 = Color32::from_rgb(0x8C, 0x95, 0xA8);
+pub const ACCENT: Color32 = Color32::from_rgb(0x7A, 0xA7, 0xFF);
+/// Text drawn on the accent colour.
+pub const ON_ACCENT: Color32 = Color32::from_rgb(0x0B, 0x12, 0x20);
+pub use crate::bar::ATTENTION;
+
+const RADIUS: u8 = 6;
+
+/// The app's visuals, for every window. The bar and the task panel paint
+/// their own backgrounds, so this mostly shows in the settings window,
+/// popups and tooltips.
+pub fn visuals() -> Visuals {
+    let mut visuals = Visuals::dark();
+    visuals.panel_fill = BACKGROUND;
+    visuals.window_fill = CARD;
+    visuals.window_stroke = Stroke::new(1.0, CARD_BORDER);
+    visuals.window_corner_radius = CornerRadius::same(10);
+    visuals.menu_corner_radius = CornerRadius::same(8);
+    visuals.window_shadow = Shadow {
+        offset: [0, 6],
+        blur: 18,
+        spread: 0,
+        color: Color32::from_black_alpha(110),
+    };
+    visuals.popup_shadow = visuals.window_shadow;
+    visuals.extreme_bg_color = INPUT;
+    visuals.text_edit_bg_color = Some(INPUT);
+    visuals.faint_bg_color = CARD;
+    visuals.hyperlink_color = ACCENT;
+    visuals.warn_fg_color = ATTENTION;
+    // No red: errors are shown in the attention colour too.
+    visuals.error_fg_color = ATTENTION;
+    visuals.selection.bg_fill = ACCENT.gamma_multiply(0.45);
+    visuals.selection.stroke = Stroke::new(1.0, ACCENT);
+    visuals.slider_trailing_fill = true;
+
+    let radius = CornerRadius::same(RADIUS);
+    let widgets = &mut visuals.widgets;
+    widgets.noninteractive.bg_fill = CARD;
+    widgets.noninteractive.weak_bg_fill = CARD;
+    widgets.noninteractive.bg_stroke = Stroke::new(1.0, CARD_BORDER);
+    widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+    widgets.noninteractive.corner_radius = radius;
+    for (state, fill, border) in [
+        (&mut widgets.inactive, CONTROL, CONTROL_BORDER),
+        (
+            &mut widgets.hovered,
+            CONTROL_HOVER,
+            Color32::from_rgb(0x3A, 0x45, 0x5C),
+        ),
+        (&mut widgets.active, CONTROL_HOVER, ACCENT),
+        (&mut widgets.open, CONTROL_HOVER, CONTROL_BORDER),
+    ] {
+        state.bg_fill = fill;
+        state.weak_bg_fill = fill;
+        state.bg_stroke = Stroke::new(1.0, border);
+        state.fg_stroke = Stroke::new(1.5, TEXT);
+        state.corner_radius = radius;
+        state.expansion = 0.0;
+    }
+    visuals
+}
+
+/// Text sizes and spacing for the settings window.
+pub fn settings_style(style: &mut egui::Style) {
+    let body = FontFamily::Proportional;
+    style.text_styles = [
+        (TextStyle::Small, FontId::new(12.0, body.clone())),
+        (TextStyle::Body, FontId::new(14.0, body.clone())),
+        (TextStyle::Button, FontId::new(14.0, body)),
+        (
+            TextStyle::Monospace,
+            FontId::new(13.0, FontFamily::Monospace),
+        ),
+        (
+            TextStyle::Heading,
+            FontId::new(24.0, FontFamily::Name(fonts::DISPLAY.into())),
+        ),
+    ]
+    .into();
+    let spacing = &mut style.spacing;
+    spacing.item_spacing = vec2(8.0, 10.0);
+    spacing.button_padding = vec2(12.0, 5.0);
+    spacing.interact_size = vec2(40.0, 30.0);
+    spacing.indent = 24.0;
+    spacing.slider_width = 200.0;
+    spacing.combo_height = 300.0;
+}
+
+/// Semibold text.
+pub fn strong(text: impl Into<String>) -> RichText {
+    RichText::new(text).family(FontFamily::Name(fonts::SEMIBOLD.into()))
+}
+
+/// Grey explanatory text.
+pub fn hint(text: impl Into<String>) -> RichText {
+    RichText::new(text).color(DIM)
+}
+
+/// A rounded panel that groups related settings.
+pub fn card<R>(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::NONE
+        .fill(CARD)
+        .stroke(Stroke::new(1.0, CARD_BORDER))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::same(16))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            contents(ui)
+        })
+        .inner
+}
+
+/// The width of the label column in [`field`] rows.
+pub const LABEL_WIDTH: f32 = 130.0;
+
+/// One labelled row: the label in a fixed-width column, then the controls.
+pub fn field<R>(
+    ui: &mut egui::Ui,
+    label: impl Into<RichText>,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.horizontal(|ui| {
+        let height = ui.spacing().interact_size.y;
+        ui.allocate_ui_with_layout(
+            vec2(LABEL_WIDTH, height),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.set_min_width(LABEL_WIDTH);
+                ui.label(label.into().color(DIM));
+            },
+        );
+        contents(ui)
+    })
+    .inner
+}
+
+/// An on/off switch, with a label to its right that also toggles it.
+pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: impl Into<RichText>) -> Response {
+    let label: RichText = label.into();
+    let size = vec2(34.0, 18.0);
+    let text = (!label.is_empty()).then(|| {
+        egui::WidgetText::from(label).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            TextStyle::Body,
+        )
+    });
+    let text_width = text.as_ref().map_or(0.0, |text| text.size().x + 10.0);
+    let height = ui.spacing().interact_size.y.max(size.y);
+    let (rect, mut response) =
+        ui.allocate_exact_size(vec2(size.x + text_width, height), Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, ""));
+    if ui.is_rect_visible(rect) {
+        let how_on = ui.ctx().animate_bool_responsive(response.id, *on);
+        let track = egui::Rect::from_min_size(
+            egui::pos2(rect.left(), rect.center().y - size.y / 2.0),
+            size,
+        );
+        let off_fill = if response.hovered() {
+            CONTROL_HOVER
+        } else {
+            CONTROL
+        };
+        let fill = lerp_colour(off_fill, ACCENT, how_on);
+        let painter = ui.painter();
+        painter.rect(
+            track,
+            CornerRadius::same(9),
+            fill,
+            Stroke::new(1.0, lerp_colour(CONTROL_BORDER, ACCENT, how_on)),
+            egui::StrokeKind::Inside,
+        );
+        let radius = size.y / 2.0 - 3.5;
+        let x = egui::lerp(
+            (track.left() + size.y / 2.0)..=(track.right() - size.y / 2.0),
+            how_on,
+        );
+        let knob = lerp_colour(DIM, ON_ACCENT, how_on);
+        painter.circle_filled(egui::pos2(x, track.center().y), radius, knob);
+        if let Some(text) = text {
+            let colour = if ui.is_enabled() { TEXT } else { DIM };
+            let pos = egui::pos2(track.right() + 10.0, rect.center().y - text.size().y / 2.0);
+            painter.galley(pos, text, colour);
+        }
+    }
+    response
+}
+
+fn lerp_colour(from: Color32, to: Color32, t: f32) -> Color32 {
+    from.lerp_to_gamma(to, t)
+}
+
+/// An icon at text size, tinted.
+pub fn icon(source: ImageSource<'static>, colour: Color32) -> egui::Image<'static> {
+    egui::Image::new(source)
+        .tint(colour)
+        .fit_to_exact_size(Vec2::splat(16.0))
+}
+
+/// A small square button showing only an icon.
+pub fn icon_button(ui: &mut egui::Ui, source: ImageSource<'static>, tooltip: &str) -> Response {
+    let height = ui.spacing().interact_size.y;
+    let colour = if ui.is_enabled() { TEXT } else { DIM };
+    ui.add(egui::Button::image(icon(source, colour)).min_size(vec2(height, height)))
+        .on_hover_text(tooltip)
+}
+
+/// A button with an icon before its text.
+pub fn button(ui: &mut egui::Ui, source: ImageSource<'static>, text: &str) -> Response {
+    let colour = if ui.is_enabled() { TEXT } else { DIM };
+    ui.add(egui::Button::image_and_text(icon(source, colour), text))
+}
+
+/// The icons used outside the bar (Tabler Icons, see NOTICE.md).
+pub mod icons {
+    use eframe::egui::{ImageSource, include_image};
+
+    macro_rules! icons {
+        ($($name:ident => $file:literal),* $(,)?) => {
+            $(
+                pub fn $name() -> ImageSource<'static> {
+                    include_image!(concat!("../../../assets/icons/", $file))
+                }
+            )*
+        };
+    }
+
+    icons! {
+        sessions => "clock-hour-4.svg",
+        rest => "moon.svg",
+        chores => "checklist.svg",
+        notes => "notes.svg",
+        sounds => "volume.svg",
+        appearance => "palette.svg",
+        startup => "power.svg",
+        extensions => "puzzle.svg",
+        folder => "folder-open.svg",
+        play => "player-play.svg",
+        remove => "trash.svg",
+        up => "arrow-up.svg",
+        add => "plus.svg",
+        saved => "check.svg",
+        attention => "alert-triangle.svg",
+    }
+}
+
+/// Tasuki's own icon, for its windows' title bars and the taskbar.
+pub fn app_icon() -> Option<IconData> {
+    let svg = include_bytes!("../../../assets/tasuki.svg");
+    let size = egui::SizeHint::Size {
+        width: 64,
+        height: 64,
+        maintain_aspect_ratio: true,
+    };
+    match egui_extras::image::load_svg_bytes_with_size(svg, size, &Default::default()) {
+        Ok(image) => Some(IconData {
+            rgba: image
+                .pixels()
+                .iter()
+                .flat_map(|pixel| pixel.to_srgba_unmultiplied())
+                .collect(),
+            width: image.resolution()[0] as u32,
+            height: image.resolution()[1] as u32,
+        }),
+        Err(error) => {
+            tracing::warn!("could not draw the app icon: {error}");
+            None
+        }
+    }
+}

@@ -21,6 +21,7 @@ mod settings_window;
 mod sound;
 mod startup;
 mod task_write;
+mod theme;
 
 use eframe::egui;
 use std::process::ExitCode;
@@ -110,7 +111,7 @@ fn main() -> ExitCode {
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
-            cc.egui_ctx.set_visuals(egui::Visuals::dark());
+            cc.egui_ctx.set_visuals(theme::visuals());
             egui_extras::install_image_loaders(&cc.egui_ctx);
             Ok(Box::new(app::TasukiApp::new(
                 &cc.egui_ctx,

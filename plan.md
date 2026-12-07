@@ -1,0 +1,344 @@
+# Tasuki: plan
+
+The design of record. Agents update it as decisions are made (see
+[AGENTS.md](AGENTS.md)). Work items live in [tasks.md](tasks.md).
+
+**Tasuki** (襷) is the cord tied across the shoulders to hold back kimono
+sleeves before work (*tasuki o kakeru*: to roll up your sleeves), and the sash
+passed between runners in an ekiden relay, as the day passes from session to
+session.
+
+## 1. What it is
+
+A Windows desktop **AppBar** docked to the top of the main monitor that keeps
+the day in view: which work session you are in and how far through it, the
+current task from today's note, chores that are becoming due, items from
+extensions, and the date and time. A button on the left slides out a second,
+left-docked AppBar listing the tasks for today, this week, this month and this
+year, with checkboxes.
+
+Everything specific to one person (sessions, chores, note locations, sounds,
+labels) is user configuration, edited in a settings GUI.
+
+## 2. Decisions
+
+| Date | Decision |
+| --- | --- |
+| 2026-12-07 | Language: Rust (stable). Platform: Windows 10/11 only. |
+| 2026-12-07 | GUI: **egui** (via eframe) draws every window. AppBar docking, DPI and monitor handling use Win32 directly through Microsoft's `windows` crate. |
+| 2026-12-07 | Task source: **Markdown period notes** (daily, weekly, monthly, yearly) with `- [ ]` / `- [x]` checkboxes. Each period has its own folder, date format and template, compatible with Obsidian's Daily Notes and Periodic Notes settings. "Due this week" means the tasks in this week's note. Ticking a box writes back to the file. |
+| 2026-12-07 | Chores count as done when a ticked note task contains one of the chore's keywords, **or** when the user marks the chore done on the bar. |
+| 2026-12-07 | Transplanted in addition to the notes: session-change sounds, rest/sleep-time display (with neutral, configurable labels), open-notes flyout. |
+| 2026-12-07 | **Performance warnings become an extension** in its own public sibling repo, not part of the base bar. |
+| 2026-12-07 | Not transplanted: fitness/walks (and its Google Health API use); community-specific features, which go to a private extension. |
+| 2026-12-07 | Licence: **MIT**. |
+| 2026-12-07 | Extensions run **out of process** and talk newline-delimited JSON (6.10). |
+| 2026-12-07 | Name: **Tasuki**. Executable `tasuki.exe`. |
+| 2026-12-07 | One bar, on the **main (primary) monitor** only. |
+| 2026-12-07 | Icons: **Tabler Icons** (MIT), copied from a local copy of the Tabler Icons release with their licence. |
+| 2026-12-07 | CI: GitHub Actions, once the repo is published. The agent walks the human through it, as it is their first CI setup. |
+
+## 3. Technology
+
+- Rust stable, edition 2024. MSRV is set to the toolchain in use when the
+  workspace is scaffolded and recorded here.
+- Windows only. Per-monitor DPI awareness v2 via the application manifest.
+
+Proposed dependencies. Each still needs the human's approval at the moment it
+is added (AGENTS.md section 8); licences are re-checked then.
+
+| Crate | Purpose | Licence |
+| --- | --- | --- |
+| `windows` | Win32: `SHAppBarMessage`, monitors, DPI, DWM, registry, audio endpoints | MIT OR Apache-2.0 |
+| `eframe` / `egui` | Windows and widgets | MIT OR Apache-2.0 |
+| `serde`, `serde_json`, `toml` | Configuration, Obsidian settings import, extension protocol | MIT OR Apache-2.0 |
+| `chrono` | Dates, ISO and locale weeks, local time | MIT OR Apache-2.0 |
+| `notify` | Watching note files | verify at add time |
+| `rodio` (or `cpal` + decoder) | Session sounds | MIT OR Apache-2.0 |
+| `directories` | Locating the user config folder | MIT OR Apache-2.0 |
+| `tracing`, `tracing-subscriber` | Logging | MIT |
+| `resvg` (or egui's SVG loader) | Drawing Tabler SVG icons | MIT OR Apache-2.0 |
+
+## 4. Architecture
+
+A Cargo workspace:
+
+```
+tasuki/
+  crates/
+    tasuki-core/   pure logic, no Win32 or GUI: config model, sessions,
+                   day periods, date formatting, note date formats,
+                   Markdown task parsing and editing, chore evaluation.
+                   Takes "now" as a parameter so everything is testable.
+    tasuki/        the binary: eframe windows, the Win32 platform layer
+                   (appbar, monitor, DPI), note watching, sounds,
+                   startup registration, settings GUI, extension host.
+    tasuki-extension-api/   protocol types for extensions (added in phase 8)
+  assets/icons/    Tabler icons in use, with Tabler's LICENSE
+  tests/fixtures/  a dummy notes vault (with .obsidian settings) for tests
+```
+
+Threads: the UI runs on the eframe main thread. Note watching, sound playback
+and extension I/O run on background threads and send results to the UI over
+channels, then request a repaint. The UI repaints at most once a second when
+idle (for the clock), not continuously.
+
+## 5. Platform layer (AppBar)
+
+One implementation, used by both the top bar and the task panel:
+
+- Register with `ABM_NEW` and a registered callback message. Subclass the
+  window procedure to receive it.
+- Position: `ABM_QUERYPOS`, adjust for the edge, `ABM_SETPOS`, then move the
+  window to the granted rectangle. The bar's thickness is a logical size
+  multiplied by the primary monitor's DPI scale.
+- React to `ABN_POSCHANGED` and `ABN_STATECHANGE` (re-position),
+  `ABN_FULLSCREENAPP` (drop behind full-screen apps and come back after),
+  `WM_DISPLAYCHANGE` and `WM_DPICHANGED` (re-read the primary monitor, which
+  may have changed, and re-position).
+- No title bar, no resize border, square corners (DWM corner preference),
+  not in the taskbar or Alt+Tab, never steals focus.
+- **Always unregister** (`ABM_REMOVE`): on normal exit, on window close, on
+  Ctrl+C, on `WM_ENDSESSION`, and from a panic hook. A crashed bar must not
+  leave reserved space behind.
+- Always the top edge of the primary monitor (decision 2026-12-07).
+
+Original bugs **not** to carry over: two competing helper classes; the
+window being unregistered through the helper that never registered it; a
+hard-coded 1.5 scale fallback; bar heights that disagree (20 vs 40); a
+"register" call that unregisters when called twice; a leaked delegate
+handle.
+
+## 6. Features
+
+### 6.1 Date and time (right end of the bar)
+
+Default format as in the original: `Monday December 7th, 05:56 pm` (weekday,
+month, ordinal day, 12-hour time with leading zero, lower-case am/pm).
+Setting: 12- or 24-hour clock. Updates every second.
+
+### 6.2 Sessions
+
+- The user configures a list of sessions: name, start time, end time. The
+  original's six sessions (09:00 to 23:00 in 2 h 20 min blocks) become the
+  default example.
+- Centre of the bar: one progress segment per session (empty before it,
+  partly filled during it, full after it).
+- Left of the bar: the current session's name and the time left in it,
+  humanised to two units with minutes as the smallest (`1 hour, 20 minutes`).
+- Validation in settings: start before end, no overlaps. Sessions crossing
+  midnight are not supported in v1 (rejected with a clear message).
+- Original bug fixed: the current session was derived from integer
+  percentages, so the first 1% of a session (about a minute and a half)
+  counted as "no session", and its start sound played late.
+
+### 6.3 Day periods (rest and sleep)
+
+Three optional time windows, each allowed to cross midnight, each with a
+configurable label:
+
+| Window | Original times | Effect | Default label |
+| --- | --- | --- | --- |
+| Rest | 22:00 to 08:00 | Label replaces the current task; chore lamps hidden | `Resting` |
+| Sleep | 23:45 to 06:00 | Label replaces the session progress | `Sleep time` |
+| Very late | 01:00 to 06:00 | The sleep label turns red | (uses the sleep label) |
+
+The original's "Off-Duty" is the human's personal flair; they can set it as
+their own label.
+
+### 6.4 Period notes
+
+Settings: the notes root (vault) folder, then for each period (day, week,
+month, year):
+
+- **enabled**
+- **folder**, relative to the root. Periods may share one folder or each
+  have their own.
+- **format**: a date format in **Moment.js syntax**, the same as Obsidian
+  uses. It may contain `/` to put notes in dated subfolders (for example
+  `YYYY/MM/YYYY-MM-DD`). Text in `[brackets]` is literal.
+- **template** file, optional.
+
+Defaults match Obsidian's own defaults:
+
+| Period | Folder | Format | Example |
+| --- | --- | --- | --- |
+| Day | (root) | `YYYY-MM-DD` | `2026-12-07.md` |
+| Week | (root) | `gggg-[W]ww` | `2026-W50.md` |
+| Month | (root) | `YYYY-MM` | `2026-12.md` |
+| Year | (root) | `YYYY` | `2026.md` |
+
+Supported format tokens in v1 (English names): `YYYY YY Q M MM MMM MMMM D DD
+Do DDD DDDD d dd ddd dddd E e w ww wo gggg gg W WW Wo GGGG GG`, plus
+`[literal]` text. An unsupported token is reported in settings, not guessed.
+Locale weeks (`w`, `gggg`) use a configurable first day of the week and
+first-week rule, defaulting to Moment's English locale (weeks start Sunday;
+week 1 contains 1 January). `W`/`GGGG` are ISO weeks.
+
+**Import from Obsidian** (button in settings): reads the vault's Daily Notes
+settings (`.obsidian/daily-notes.json`) and, if present, the Periodic Notes
+plugin settings (`.obsidian/plugins/periodic-notes/data.json`), and fills in
+folder, format and template for each period. The settings' exact JSON shape
+is checked against the plugins' documentation when this is built. This reads
+the user's vault at runtime, which is the app's access, not the agent's.
+
+Reading notes: files are read with sharing that tolerates the editor writing
+at the same time, retried with back-off on lock errors, and re-read after a
+short debounce when the watcher reports a change. At midnight the watcher
+switches to the new day's (and, when they change, week's, month's and year's)
+files.
+
+Task syntax: lines whose trimmed text starts with `-`, `*` or `•`, then
+optional spaces, then `[ ]` (open) or `[x]`/`[X]` (done). Indentation
+defines nesting; a tab counts as four spaces.
+
+### 6.5 Current task (left of the bar)
+
+From today's daily note: the first **top-level** open task, followed by the
+first open task at each deeper level beneath it, skipping done tasks and their
+subtrees, joined with ` -> `. Example: `Write report -> Introduction -> Find
+sources`. "No current task" when there is none.
+
+Clicking it opens today's note.
+
+### 6.6 Open-notes flyout
+
+A small button next to the current task (visible on hover) opens a menu:
+Today, This week, This month, This year; Tomorrow, Next week, Next month,
+Next year; Yesterday, Last week, Last month, Last year. Disabled periods are
+left out.
+
+Opening method (setting): the system default app for `.md` files, or an
+Obsidian `obsidian://open?path=...` URI. A missing note is created from the
+period's template first, substituting Obsidian's core template placeholders
+(`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`). Notes that need
+other template plugins (for example Templater) are left for Obsidian to
+create; see open question 1.
+
+### 6.7 Chores
+
+- Each chore (configured in the settings GUI): name, keywords, "show after"
+  days, "overdue after" days.
+- Last done = the most recent day on which either a ticked task in that day's
+  note contains a keyword (case-insensitive substring), or the user clicked
+  the chore's lamp and chose "Done today" (stored in the app's data folder).
+- Look-back: a configurable number of days of daily notes (default 60).
+- A lamp appears on the right of the bar when days since last done ≥ "show
+  after"; it turns red when > "overdue after". Tooltip: `Last done 9 days
+  ago` or `Never done`.
+- Original bugs fixed: chores never done showed `9999 days ago`; 60 days were
+  loaded but 64 were searched; the vault path came from an environment
+  variable and the app crashed without it.
+- No default chores ship. The settings GUI starts empty with an example
+  placeholder.
+
+### 6.8 Task panel (new)
+
+- A button at the left end of the top bar opens a second AppBar docked to the
+  **left** edge, below the top bar; clicking it again (or pressing Escape)
+  closes it and releases its space.
+- It slides open. The slide animates the window only; the AppBar space is
+  claimed once at the final width, so other windows reflow once, not every
+  frame.
+- Four sections: **Today**, **This week**, **This month**, **This year**, from
+  the matching period notes (disabled periods are left out). Each shows that
+  note's tasks with checkboxes, nested by indentation. Done tasks can be
+  hidden (setting).
+- Ticking or unticking a box rewrites only that line's `[ ]`/`[x]`. Before
+  writing, the app re-reads the file and checks the line is unchanged; if the
+  file changed, it refreshes and does not write.
+- A section whose note does not exist shows "No note" and an "Open" button
+  (6.6).
+- Width is configurable.
+
+### 6.9 Session sounds
+
+- Optional. Per session: a sound file to play when it starts. One sound for
+  "last session ended".
+- Played on the default **communications** audio device so Windows ducks
+  other audio, as in the original. Falls back to the default device if
+  that fails.
+- No sounds are bundled; the user picks files (MP3 or WAV).
+
+### 6.10 Extensions
+
+Rust has no stable plugin ABI, so extensions run **out of process**:
+
+- The user lists extension executables in settings. The bar starts each one
+  and talks to it over stdin/stdout with newline-delimited JSON.
+- An extension can publish **bar items** (text, tooltip, colour role such as
+  normal or warning, optional icon), update or remove them, and receive click
+  events. That covers the performance-warnings extension and the private
+  community extension.
+- Messages carry a protocol version; unknown messages are ignored. A
+  crashing extension is logged and its items removed; the bar keeps running.
+- Protocol types live in `tasuki-extension-api` so Rust extensions can share
+  them; extensions in other languages just follow the documented JSON.
+
+#### First extension: system monitor (sibling repo, public)
+
+The original's performance warnings, as the extension that proves the
+protocol:
+
+- Samples once a second; averages over a configurable window (default 20 s).
+- Warnings (each optional, threshold configurable): CPU busy %, GPU busy %,
+  free RAM, free VRAM. Shown as one warning item, for example `RAM, VRAM`.
+- VRAM from DXGI (`QueryVideoMemoryInfo`), which works for any GPU vendor
+  (the original shelled out to `nvidia-smi` every second). GPU busy % from the
+  Windows "GPU Engine" performance counters.
+- Original state for reference: CPU warning disabled, GPU never implemented
+  (always 0), RAM < 8192 MB free, VRAM < 2048 MB free.
+
+### 6.11 Settings window
+
+An ordinary (non-AppBar) egui window, opened from the bar's right-click menu.
+Pages: Sessions, Day periods, Chores, Notes, Sounds, Appearance (height,
+opacity), Start with Windows, Extensions. Changes are validated, then saved
+and applied immediately.
+
+### 6.12 App menu and startup
+
+- Right-click on the bar: Settings, Reload configuration, Quit. (Replaces the
+  original's undocumented "press R to restart".)
+- **Start with Windows** is an opt-in setting (HKCU `Run` key, no elevation).
+  The original wrote the Run key unconditionally on every start.
+- Single instance: a second launch exits.
+
+### 6.13 Icons
+
+Tabler Icons (MIT, Paweł Kuna), outline style, copied as SVG into
+`assets/icons/` only as each one is used, with Tabler's `LICENSE` beside them
+and an entry in `NOTICE.md`. Source: a local copy of the Tabler Icons
+release (read only; AGENTS.md section 2).
+
+## 7. Configuration and data
+
+- `config.toml` and `chores-done.toml` (manual chore history) in
+  `%APPDATA%\Tasuki\`.
+- `--data-dir <path>` overrides it. During development, agents always run
+  with `--data-dir dev-data` (git-ignored) and the dummy vault.
+- Invalid values are reported in the UI and their defaults used; the app
+  never crashes on a bad config file.
+- The config file is watched and reloaded when it changes.
+
+## 8. Testing
+
+- `tasuki-core`: unit tests for every rule above, with fixed "now" values,
+  including midnight crossings, ISO and locale week boundaries (for example
+  the last days of December and first days of January), every supported
+  format token, and the task-parsing edge cases (tabs, `•` bullets, `[X]`,
+  CRLF, empty lines inside nests).
+- Note reading, writing and Obsidian settings import: tests against
+  `tests/fixtures/` and temporary copies under `tmp/`.
+- The Win32 and UI layers are checked by the human on a real desktop
+  (AGENTS.md section 5).
+- Every commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D
+  warnings`, `cargo test`.
+
+## 9. Open questions
+
+1. When a period note is missing and the opening method is Obsidian, should
+   Tasuki create it from the template itself, or leave creation to Obsidian
+   (which also runs plugins such as Templater)?
+2. Check the `tasuki` name is free on crates.io before the first publish. A
+   web search on 2026-12-07 found no existing project by that name.

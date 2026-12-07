@@ -1,4 +1,4 @@
-# AGENTS.md: Rules for AI agents working on Productivity Bar
+# AGENTS.md: Rules for AI agents working on Tasuki
 
 Read this file in full at the start of every session, together with
 [plan.md](plan.md) and [tasks.md](tasks.md) once they exist. These rules
@@ -7,15 +7,16 @@ stop and ask the human.
 
 ## 1. Project shape
 
-- **Productivity Bar** (this repo, in the `productivity-bar` folder) is a
-  Windows **AppBar** (a docked desktop toolbar that reserves screen space)
-  written in **Rust**.
+- **Tasuki** (襷; this repo, in the `tasuki` folder) is a Windows
+  **AppBar** (a docked desktop toolbar that reserves screen space) written in
+  **Rust**, licensed **MIT** (see [LICENSE](LICENSE)). It was planned under
+  the working name "Productivity Bar".
 - It is a rewrite of the human's earlier C#/Avalonia status bar (the
   "original", see section 2), made generic so it can be published on the
   human's GitHub.
 - Goal: **transplant the features, not the bugs.** The original shows what the
   bar does; it is not a template for how to structure the code.
-- Extensions live in their own sibling folders next to `productivity-bar`,
+- Extensions live in their own sibling folders next to `tasuki`,
   each with its own git repository. The main repo knows nothing about any
   particular extension.
 - The repo will be published, but agents never add a remote, push, open pull
@@ -37,6 +38,7 @@ repository's root.
 | `../<extension folders>` | Read and write, once the human creates them. Each is its own repo; every rule in this file applies there too. |
 | `../.private` | **Read only.** The human's private notes. Never copied into any repo, never committed, never quoted in commits or docs. |
 | `../../CaptainDesktopStatusBar` (the original) | **Read only.** Never create, modify, rename, move or delete anything there. Do not follow references from it to files outside that folder. Never open or copy secret files there (for example `client_secret.json`). |
+| `../tabler-icons-3.55.0` | **Read only.** The Tabler Icons 3.55.0 release (MIT), the source of the app's icons. Never modify it. |
 | The human's Obsidian vaults | **No access.** Personal. To test anything note-related, create a dummy vault inside this repo (for example under a git-ignored `tmp/` or as test fixtures). |
 | Anything else on the machine | **No access.** Do not read, list, search or write. |
 
@@ -81,8 +83,10 @@ Use clearly fake placeholders (for example `Example Chore`,
 from user configuration that is never committed. If you spot a secret or
 personal detail in a file you are about to commit, stop and tell the human.
 
-Assets from the original (icons, sounds) are not copied until the human has
-confirmed they may be published under the project's licence.
+Assets from the original (icons, sounds) are not copied. Icons come from
+**Tabler Icons** (MIT), copied from `../tabler-icons-3.55.0` (section 2): copy only
+the icons actually used, keep Tabler's licence file next to them, and list
+them in `NOTICE.md`. No sounds are bundled.
 
 ## 4. Scope: what is transplanted
 
@@ -94,6 +98,14 @@ From the original, carry over:
 - **Chores**, but no longer hard-coded (the original has fixed chores such as
   laundry and vacuuming). Chores become user configuration with their own
   settings GUI.
+- **Current task, notes flyout, session sounds, and rest and sleep times**
+  (human, 2026-12-07). Wording that reflects the human's own persona (for
+  example "Off-Duty") is not the public default: such labels get neutral
+  defaults and are configurable.
+
+Moved to an extension (its own sibling repo, public):
+
+- **Performance warnings** (CPU, GPU, RAM, VRAM).
 
 Do **not** carry over:
 
@@ -161,8 +173,8 @@ orders.
   calls): validate and handle errors explicitly; no `unwrap()` on them.
 - Comments explain *why*, and note the original behaviour being matched.
 - New behaviour comes with tests; bugs fixed come with a regression test.
-- Dependencies must be maintained, permissively licensed (MIT, Apache-2.0
-  or compatible), and approved by the human before they are added. Commit
+- Dependencies must be maintained, licensed compatibly with MIT (MIT,
+  Apache-2.0, BSD, Zlib, Unicode or similar; no GPL or LGPL), and approved by the human before they are added. Commit
   `Cargo.lock`.
 - Nothing specific to one user is hard-coded: it becomes configuration,
   edited in the GUI.

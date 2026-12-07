@@ -1,0 +1,98 @@
+# Tasuki: tasks
+
+Work items, in order. Design details are in [plan.md](plan.md); section
+numbers refer to it. Tick items when done; a feature is only done after the
+human has tested it (AGENTS.md section 5).
+
+## Phase 0: repository setup
+
+- [x] Initialise the repo; add AGENTS.md and .gitignore.
+- [x] Write plan.md and tasks.md; settle the first round of open questions.
+- [x] Add LICENSE (MIT) and `.gitattributes`.
+- [ ] Rename the repo folder from `productivity-bar` to `tasuki` (human:
+      close VS Code's hold on the folder first).
+- [ ] Short README.
+- [ ] Scaffold the Cargo workspace (`tasuki-core`, `tasuki`), edition 2024,
+      record the MSRV, add `rustfmt.toml` and clippy settings.
+- [ ] Add a check script that runs fmt, clippy and tests.
+
+## Phase 1: core logic (`tasuki-core`, fully unit-tested)
+
+- [ ] Config model with defaults, validation and error reporting (section 7).
+- [ ] Sessions: progress per session, current session, time left, humanised
+      duration (6.2).
+- [ ] Day periods with labels, including midnight crossings (6.3).
+- [ ] Date and time formatting with ordinals and 12/24-hour setting (6.1).
+- [ ] Moment.js date formats: supported tokens, literals, `/` subfolders,
+      ISO and locale weeks (6.4).
+- [ ] Period note paths for day, week, month and year (6.4).
+- [ ] Markdown task parser: tasks, nesting, open/done (6.4).
+- [ ] Current-task chain (6.5).
+- [ ] Toggle a task line safely, given expected line content (6.8).
+- [ ] Template placeholder substitution (6.6).
+- [ ] Chore evaluation from note history and manual history (6.7).
+- [ ] Dummy notes vault in `tests/fixtures/`, including `.obsidian`
+      settings files, with separate-folder and single-folder layouts.
+
+## Phase 2: platform shell (`tasuki`)
+
+- [ ] eframe window: borderless, no taskbar entry, no focus stealing, square
+      corners, manifest with per-monitor DPI v2.
+- [ ] AppBar register, position and unregister on the primary monitor (5).
+- [ ] Handle position, state, full-screen, display and DPI changes (5).
+- [ ] Guaranteed unregister: exit, close, Ctrl+C, end session, panic (5).
+- [ ] `--data-dir`, config loading and reload, logging.
+- [ ] Single instance.
+- [ ] Icon loading; copy the first Tabler icons, LICENSE and NOTICE.md
+      (6.13).
+
+## Phase 3: top bar
+
+- [ ] Layout: left, centre and right areas.
+- [ ] Date and time (6.1).
+- [ ] Session progress, current session and time left (6.2).
+- [ ] Rest, sleep and very-late displays (6.3).
+- [ ] Right-click menu: Settings, Reload, Quit (6.12).
+
+## Phase 4: notes
+
+- [ ] Watch the current period notes and switch at midnight (6.4).
+- [ ] Current task label; click opens today's note (6.5).
+- [ ] Open-notes flyout with template creation (6.6).
+- [ ] Chore lamps with tooltips and "Done today" (6.7).
+
+## Phase 5: task panel (new)
+
+- [ ] Left-docked AppBar below the top bar, toggled from the button (6.8).
+- [ ] Slide animation that claims AppBar space once.
+- [ ] Today, week, month and year sections with nested checkboxes.
+- [ ] Write-back with change detection.
+
+## Phase 6: settings window
+
+- [ ] Settings window shell, validation and save (6.11).
+- [ ] Pages: Sessions, Day periods, Chores, Appearance.
+- [ ] Notes page, with "Import from Obsidian" (6.4).
+- [ ] Pages: Sounds, Start with Windows, Extensions.
+
+## Phase 7: remaining transplanted features
+
+- [ ] Session sounds on the communications device (6.9).
+- [ ] Start with Windows, opt-in (6.12).
+
+## Phase 8: extensions
+
+- [ ] `tasuki-extension-api` protocol types and documentation (6.10).
+- [ ] Extension host: start, read, write, restart, crash handling.
+- [ ] Bar items from extensions on the right of the bar.
+- [ ] System monitor extension in its own sibling repo: CPU, RAM, VRAM
+      (DXGI), GPU counters (6.10).
+
+## Phase 9: release (human-led)
+
+- [ ] README with screenshots taken against the dummy vault.
+- [ ] Teach the human how GitHub Actions CI works, then set it up together
+      (fmt, clippy, tests on `windows-latest`).
+- [ ] Check the name on crates.io (plan.md open question 2).
+- [ ] Release build and packaging.
+- [ ] Publish to GitHub (human only).

@@ -295,10 +295,9 @@ impl SettingsWindow {
                     ui.add_enabled_ui(period.window.enabled, |ui| {
                         time_edit(ui, (name, 1), &mut period.window.end)
                     });
-                    ui.add_enabled(
-                        period.window.enabled,
-                        TextEdit::singleline(&mut period.label).desired_width(200.0),
-                    );
+                    ui.add_enabled_ui(period.window.enabled, |ui| {
+                        text_box(ui, &mut period.label, 220.0, "")
+                    });
                     ui.end_row();
                 }
                 let late = &mut periods.very_late;
@@ -346,11 +345,8 @@ impl SettingsWindow {
                 for (index, (chore, keywords)) in
                     chores.list.iter_mut().zip(&mut self.keywords).enumerate()
                 {
-                    ui.add(TextEdit::singleline(&mut chore.name).desired_width(140.0));
-                    if ui
-                        .add(TextEdit::singleline(keywords).desired_width(240.0))
-                        .changed()
-                    {
+                    text_box(ui, &mut chore.name, 180.0, "name");
+                    if text_box(ui, keywords, 280.0, "keyword, another keyword").changed() {
                         chore.keywords = split_keywords(keywords);
                     }
                     ui.add(DragValue::new(&mut chore.show_after_days).range(0..=3650));
@@ -507,11 +503,7 @@ impl SettingsWindow {
                     ui.checkbox(&mut note.enabled, period_name(period));
                     ui.add_enabled_ui(note.enabled, |ui| {
                         ui.horizontal(|ui| {
-                            ui.add(
-                                TextEdit::singleline(&mut note.folder)
-                                    .desired_width(150.0)
-                                    .hint_text("top folder"),
-                            );
+                            text_box(ui, &mut note.folder, 170.0, "top folder");
                             if ui
                                 .small_button("…")
                                 .on_hover_text("Choose a folder")
@@ -533,17 +525,10 @@ impl SettingsWindow {
                             }
                         });
                     });
-                    ui.add_enabled(
-                        note.enabled,
-                        TextEdit::singleline(&mut note.format).desired_width(150.0),
-                    );
+                    ui.add_enabled_ui(note.enabled, |ui| text_box(ui, &mut note.format, 170.0, ""));
                     ui.add_enabled_ui(note.enabled, |ui| {
                         ui.horizontal(|ui| {
-                            ui.add(
-                                TextEdit::singleline(&mut note.template)
-                                    .desired_width(150.0)
-                                    .hint_text("none"),
-                            );
+                            text_box(ui, &mut note.template, 170.0, "none");
                             if ui
                                 .small_button("…")
                                 .on_hover_text("Choose a template note")
@@ -670,7 +655,7 @@ fn sessions_page(ui: &mut egui::Ui, sessions: &mut Vec<Session>) {
             ui.label("");
             ui.end_row();
             for (index, session) in sessions.iter_mut().enumerate() {
-                ui.add(TextEdit::singleline(&mut session.name).desired_width(180.0));
+                text_box(ui, &mut session.name, 200.0, "name");
                 time_edit(ui, ("session-start", index), &mut session.start);
                 time_edit(ui, ("session-end", index), &mut session.end);
                 ui.horizontal(|ui| {
@@ -707,6 +692,18 @@ fn sessions_page(ui: &mut egui::Ui, sessions: &mut Vec<Session>) {
             end,
         });
     }
+}
+
+/// A one-line text box of a fixed width. (`desired_width` is not enough in
+/// a grid: the cell is only as wide as the column was last frame, so boxes
+/// start narrow and stay narrow.)
+fn text_box(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str) -> egui::Response {
+    let height = ui
+        .spacing()
+        .interact_size
+        .y
+        .max(ui.text_style_height(&egui::TextStyle::Body) + 8.0);
+    ui.add_sized([width, height], TextEdit::singleline(text).hint_text(hint))
 }
 
 /// Start and end of a time window, greyed out when it is off.

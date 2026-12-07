@@ -83,6 +83,7 @@ impl TasukiApp {
             && let Some(hwnd) = self.hwnd
         {
             self.blurred = backdrop::set_blur(hwnd, &new);
+            self.panel.set_appearance(&new);
         }
         if (config.notes != self.config.notes) || (config.chores != self.config.chores) {
             self.notes

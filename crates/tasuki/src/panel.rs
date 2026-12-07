@@ -94,6 +94,13 @@ impl TaskPanel {
         1.0 - (1.0 - linear).powi(3)
     }
 
+    /// Applies a changed glass or tint to the open panel.
+    pub fn set_appearance(&self, appearance: &tasuki_core::appearance::Appearance) {
+        if let Some(hwnd) = self.hwnd {
+            backdrop::set_blur(hwnd, appearance);
+        }
+    }
+
     /// Re-docks after the width setting changed.
     pub fn set_width(&self, width: u32) {
         appbar::set_thickness(Dock::Left, width);

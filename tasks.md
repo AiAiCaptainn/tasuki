@@ -170,7 +170,8 @@ Tasuki).
       (fmt, clippy, tests on `windows-latest`): `.github/workflows/ci.yml`
       runs `scripts\check.cmd` on Rust 1.99. Extensions stay local only for
       now, so they have no CI.
-- [ ] See the first CI run go green once the repo is on GitHub.
+- [x] See the first CI run go green once the repo is on GitHub (green on
+      2026-12-07).
 - [x] Re-check the name is still free on crates.io just before publishing
       (free on 2026-12-07, checked again the same day before publishing).
 - [x] Release build and packaging, including the third-party licence
@@ -181,4 +182,4 @@ Tasuki).
       `crates/tasuki/build.rs` without a build crate,
       `cargo run --example make_icon` remakes `assets/tasuki.ico`. A zip,
       not an installer, for the first release.
-- [ ] Publish to GitHub (human only).
+- [x] Publish to GitHub (human only): published 2026-12-07.

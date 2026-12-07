@@ -10,6 +10,7 @@ use crate::clock::ClockStyle;
 use crate::day_periods::DayPeriods;
 use crate::notes::NotesSettings;
 use crate::sessions::{self, Session};
+use crate::sounds::SoundSettings;
 use crate::task_panel::TaskPanelSettings;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,7 @@ pub struct Config {
     pub notes: NotesSettings,
     pub chores: ChoreSettings,
     pub task_panel: TaskPanelSettings,
+    pub sounds: SoundSettings,
     pub sessions: Vec<Session>,
 }
 
@@ -37,6 +39,7 @@ impl Default for Config {
             notes: NotesSettings::default(),
             chores: ChoreSettings::default(),
             task_panel: TaskPanelSettings::default(),
+            sounds: SoundSettings::default(),
             sessions: sessions::default_sessions(),
         }
     }
@@ -65,13 +68,14 @@ impl fmt::Display for ConfigIssue {
     }
 }
 
-const SECTIONS: [&str; 7] = [
+const SECTIONS: [&str; 8] = [
     "appearance",
     "clock",
     "day_periods",
     "notes",
     "chores",
     "task_panel",
+    "sounds",
     "sessions",
 ];
 
@@ -105,6 +109,7 @@ impl Config {
             notes: section(&table, "notes", defaults.notes, &mut issues),
             chores: section(&table, "chores", defaults.chores, &mut issues),
             task_panel: section(&table, "task_panel", defaults.task_panel, &mut issues),
+            sounds: section(&table, "sounds", defaults.sounds, &mut issues),
             sessions: section(&table, "sessions", defaults.sessions, &mut issues),
         };
         issues.extend(config.sanitize());
@@ -205,6 +210,8 @@ mod tests {
         config.day_periods.rest.label = "Off duty".into();
         config.task_panel.width = 420;
         config.task_panel.hide_done = true;
+        config.sounds.session_ended = "C:/Sounds/end.mp3".into();
+        config.sessions[0].sound = "C:/Sounds/start.wav".into();
         let text = config.to_toml().unwrap();
         let (loaded, issues) = Config::load(&text);
         assert!(issues.is_empty(), "{issues:?}\n{text}");

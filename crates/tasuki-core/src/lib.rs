@@ -16,6 +16,7 @@ pub mod notes;
 pub mod obsidian;
 pub mod obsidian_import;
 pub mod sessions;
+pub mod sounds;
 pub mod task_panel;
 pub mod tasks;
 pub mod templates;

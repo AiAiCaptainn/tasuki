@@ -13,6 +13,9 @@ pub struct Session {
     pub start: NaiveTime,
     #[serde(with = "crate::time_of_day")]
     pub end: NaiveTime,
+    /// Sound file played when the session starts; empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sound: String,
 }
 
 impl Session {
@@ -21,6 +24,7 @@ impl Session {
             name: name.into(),
             start,
             end,
+            sound: String::new(),
         }
     }
 

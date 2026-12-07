@@ -1,5 +1,6 @@
 //! The bar window (plan.md sections 5 and 6).
 
+use crate::autostart::Autostart;
 use crate::history_file::HistoryFile;
 use crate::notes_watch::{NotesWatch, Snapshot};
 use crate::panel::TaskPanel;
@@ -12,6 +13,7 @@ use std::time::{Duration, Instant};
 use tasuki_core::chores::ChoreHistory;
 use tasuki_core::config::{Config, ConfigIssue};
 use tasuki_core::notes::{NOTE_MENU, Period};
+use tasuki_core::sounds::{self, SessionSlot};
 use windows::Win32::Foundation::HWND;
 
 const MENU_SETTINGS: u32 = 1;
@@ -39,12 +41,15 @@ pub struct TasukiApp {
     history_file: HistoryFile,
     panel: TaskPanel,
     settings_window: SettingsWindow,
+    /// The session the day was in last frame (`None` before the first).
+    last_slot: Option<SessionSlot>,
 }
 
 impl TasukiApp {
     pub fn new(
         ctx: &egui::Context,
         data_dir: &Path,
+        custom_data_dir: bool,
         settings: SettingsFile,
         config: Config,
         issues: Vec<ConfigIssue>,
@@ -61,7 +66,11 @@ impl TasukiApp {
             history,
             history_file,
             panel: TaskPanel::new(),
-            settings_window: SettingsWindow::new(&config),
+            settings_window: SettingsWindow::new(
+                &config,
+                Autostart::new(custom_data_dir.then_some(data_dir)),
+            ),
+            last_slot: None,
             config,
             issues,
             settings,
@@ -95,6 +104,17 @@ impl TasukiApp {
         }
         self.config = config;
         self.issues = issues;
+    }
+
+    /// Plays a sound when the session changes (never on start-up).
+    fn play_session_sound(&mut self, time: chrono::NaiveTime) {
+        let slot = sounds::slot(&self.config.sessions, time);
+        if let Some(before) = self.last_slot.replace(slot)
+            && let Some(path) =
+                sounds::sound_for_change(&self.config.sounds, &self.config.sessions, before, slot)
+        {
+            crate::sound::play(path);
+        }
     }
 
     fn show_note_menu(&self, today: chrono::NaiveDate) {
@@ -232,6 +252,7 @@ impl eframe::App for TasukiApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let now = chrono::Local::now().naive_local();
+        self.play_session_sound(now.time());
         let snapshot = self.notes.snapshot();
         let actions = bar::show(
             ui,

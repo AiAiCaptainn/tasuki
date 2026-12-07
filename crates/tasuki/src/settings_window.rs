@@ -3,8 +3,10 @@
 //! and applied shortly after the last edit; problems are shown in yellow and
 //! nothing is saved until they are fixed.
 
+use crate::autostart::Autostart;
 use crate::bar::ATTENTION;
 use crate::dialogs::{self, Pick};
+use crate::sound;
 use chrono::{NaiveDate, NaiveTime, Timelike, Weekday};
 use eframe::egui::{
     self, Color32, ComboBox, DragValue, Grid, RichText, ScrollArea, Slider, TextEdit,
@@ -33,16 +35,20 @@ enum Page {
     DayPeriods,
     Chores,
     Notes,
+    Sounds,
     Appearance,
+    Startup,
 }
 
 impl Page {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Sessions,
         Self::DayPeriods,
         Self::Chores,
         Self::Notes,
+        Self::Sounds,
         Self::Appearance,
+        Self::Startup,
     ];
 
     fn title(self) -> &'static str {
@@ -51,7 +57,9 @@ impl Page {
             Self::DayPeriods => "Rest and sleep",
             Self::Chores => "Chores",
             Self::Notes => "Notes",
+            Self::Sounds => "Sounds",
             Self::Appearance => "Appearance",
+            Self::Startup => "Start with Windows",
         }
     }
 
@@ -62,7 +70,9 @@ impl Page {
             Self::DayPeriods => &["day_periods"],
             Self::Chores => &["chores"],
             Self::Notes => &["notes"],
+            Self::Sounds => &["sounds"],
             Self::Appearance => &["appearance", "task_panel", "clock"],
+            Self::Startup => &[],
         }
     }
 }
@@ -86,10 +96,13 @@ pub struct SettingsWindow {
     /// The last save error, if any.
     save_error: Option<String>,
     hwnd: Option<windows::Win32::Foundation::HWND>,
+    autostart: Autostart,
+    /// The startup entry as last read from the registry.
+    autostart_entry: Result<Option<String>, String>,
 }
 
 impl SettingsWindow {
-    pub fn new(config: &Config) -> Self {
+    pub fn new(config: &Config, autostart: Autostart) -> Self {
         let mut window = Self {
             open: false,
             focus: false,
@@ -102,6 +115,8 @@ impl SettingsWindow {
             import_report: Vec::new(),
             save_error: None,
             hwnd: None,
+            autostart,
+            autostart_entry: Ok(None),
         };
         window.reset(config);
         window
@@ -120,6 +135,7 @@ impl SettingsWindow {
     pub fn open(&mut self, config: &Config) {
         if !self.open {
             self.reset(config);
+            self.autostart_entry = Autostart::registered();
             self.open = true;
         }
         self.focus = true;
@@ -243,7 +259,9 @@ impl SettingsWindow {
                     Page::DayPeriods => self.day_periods_page(ui),
                     Page::Chores => self.chores_page(ui),
                     Page::Notes => self.notes_page(ui, today),
+                    Page::Sounds => self.sounds_page(ui),
                     Page::Appearance => self.appearance_page(ui),
+                    Page::Startup => self.startup_page(ui),
                 }
             });
         });
@@ -575,6 +593,96 @@ impl SettingsWindow {
         );
     }
 
+    fn sounds_page(&mut self, ui: &mut egui::Ui) {
+        let owner = self.hwnd;
+        let config = &mut self.draft;
+        ui.label(
+            RichText::new(
+                "A sound can play when a session starts, and when a session ends with no \
+                 other starting straight away. Sounds play on Windows' communications \
+                 device, so other audio is turned down while they play (as during a call). \
+                 Tasuki comes with no sounds: choose your own MP3 or WAV files.",
+            )
+            .color(DIM),
+        );
+        ui.add_space(8.0);
+        ui.checkbox(&mut config.sounds.enabled, "Play session sounds");
+        ui.add_space(8.0);
+        ui.add_enabled_ui(config.sounds.enabled, |ui| {
+            Grid::new("sounds")
+                .num_columns(2)
+                .spacing([12.0, 8.0])
+                .show(ui, |ui| {
+                    for (index, session) in config.sessions.iter_mut().enumerate() {
+                        ui.label(format!("{} starts", session.name));
+                        sound_file(ui, owner, ("session-sound", index), &mut session.sound);
+                        ui.end_row();
+                    }
+                    ui.label("A session ends");
+                    sound_file(ui, owner, "ended-sound", &mut config.sounds.session_ended);
+                    ui.end_row();
+                });
+        });
+    }
+
+    fn startup_page(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            RichText::new(
+                "Start Tasuki when you sign in to Windows. This adds an entry for your \
+                 account only; it can also be turned off in Task Manager's Startup apps.",
+            )
+            .color(DIM),
+        );
+        ui.add_space(8.0);
+        let ours = self.autostart.command().map(str::to_owned);
+        let entry = self.autostart_entry.clone();
+        match (&entry, &ours) {
+            (Err(error), _) => {
+                ui.label(RichText::new(error).color(ATTENTION));
+            }
+            (_, Err(error)) => {
+                ui.label(RichText::new(*error).color(ATTENTION));
+            }
+            (Ok(entry), Ok(ours)) => {
+                let mut enabled = entry.is_some();
+                if ui.checkbox(&mut enabled, "Start with Windows").changed() {
+                    if let Err(error) = self.autostart.set(enabled) {
+                        self.save_error = Some(error);
+                    }
+                    self.autostart_entry = Autostart::registered();
+                }
+                ui.add_space(6.0);
+                match entry {
+                    Some(entry) if entry != ours => {
+                        ui.label(
+                            RichText::new(format!(
+                                "The entry starts a different copy of Tasuki: {entry}"
+                            ))
+                            .color(ATTENTION),
+                        );
+                        if ui.button("Start this copy instead").clicked() {
+                            if let Err(error) = self.autostart.set(true) {
+                                self.save_error = Some(error);
+                            }
+                            self.autostart_entry = Autostart::registered();
+                        }
+                    }
+                    _ => {
+                        ui.label(RichText::new(format!("Runs: {ours}")).color(DIM));
+                    }
+                }
+                if ours.contains(r"\target\") {
+                    ui.label(
+                        RichText::new(
+                            "This is a development build; an installed copy would normally be used.",
+                        )
+                        .color(DIM),
+                    );
+                }
+            }
+        }
+    }
+
     fn appearance_page(&mut self, ui: &mut egui::Ui) {
         let config = &mut self.draft;
         Grid::new("appearance")
@@ -686,12 +794,43 @@ fn sessions_page(ui: &mut egui::Ui, sessions: &mut Vec<Session>) {
             .overflowing_add_signed(chrono::TimeDelta::hours(1))
             .0
             .min(NaiveTime::from_hms_opt(23, 59, 0).unwrap_or(start));
-        sessions.push(Session {
-            name: next_name("Session", sessions.iter().map(|s| s.name.as_str())),
+        sessions.push(Session::new(
+            next_name("Session", sessions.iter().map(|s| s.name.as_str())),
             start,
             end,
-        });
+        ));
     }
+}
+
+/// A sound file's path with Browse and Play buttons.
+fn sound_file(
+    ui: &mut egui::Ui,
+    owner: Option<windows::Win32::Foundation::HWND>,
+    id: impl egui::AsIdSalt,
+    path: &mut String,
+) {
+    ui.push_id(id, |ui| {
+        ui.horizontal(|ui| {
+            text_box(ui, path, 360.0, "no sound");
+            if ui.button("Browse…").clicked() {
+                let current = PathBuf::from(path.trim());
+                let start = current.parent().filter(|dir| dir.is_dir());
+                if let Some(file) = dialogs::pick(owner, Pick::Sound, start) {
+                    *path = file.display().to_string();
+                }
+            }
+            let file = PathBuf::from(path.trim());
+            if ui
+                .add_enabled(!path.trim().is_empty(), egui::Button::new("Play"))
+                .clicked()
+            {
+                sound::play(file.clone());
+            }
+            if !path.trim().is_empty() && !file.is_file() {
+                ui.label(RichText::new("File not found").color(ATTENTION));
+            }
+        });
+    });
 }
 
 /// A one-line text box of a fixed width. (`desired_width` is not enough in

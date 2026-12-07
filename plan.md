@@ -306,6 +306,14 @@ Opening method (setting):
   other audio, as in the original. Falls back to the default device if
   that fails.
 - No sounds are bundled; the user picks files (MP3 or WAV).
+- When: a session's own sound when it starts; the "session ended" sound
+  when the day leaves a session and no other starts straight away (between
+  sessions or after the last), as the original's "Melody". Nothing plays
+  when Tasuki starts in the middle of a session. Sounds over 60 s are cut
+  off.
+- How: Media Foundation's Source Reader decodes to PCM; WASAPI shared mode
+  (with automatic format conversion) plays it, no new dependency. Settings:
+  `[sounds] enabled, session_ended`, and `sound` on each session.
 
 ### 6.10 Extensions
 
@@ -361,8 +369,11 @@ those features (phases 7 and 8).
 
 - Right-click on the bar: Settings, Reload configuration, Quit. (Replaces the
   original's undocumented "press R to restart".)
-- **Start with Windows** is an opt-in setting (HKCU `Run` key, no elevation).
-  The original wrote the Run key unconditionally on every start.
+- **Start with Windows** is an opt-in setting (HKCU `Run` key, value
+  `Tasuki`, no elevation). The original wrote the Run key unconditionally on
+  every start. The registry is the only record (not `config.toml`); the
+  settings page reads it back and offers to re-point an entry that starts
+  another copy. A non-default data folder is passed with `--data-dir`.
 - Single instance: a second launch exits.
 
 ### 6.13 Icons

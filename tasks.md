@@ -116,13 +116,18 @@ text boxes, note periods as wrapping blocks).
       task panel).
 - [x] Notes page, with "Import from Obsidian" (6.4); `.obsidian` settings
       added to the fixture vaults. Windows' folder and file pickers.
-- [ ] Pages: Sounds, Start with Windows (phase 7), Extensions (phase 8):
-      built with their features.
+- [x] Pages: Sounds, Start with Windows (phase 7). Extensions page comes
+      with phase 8.
 
 ## Phase 7: remaining transplanted features
 
-- [ ] Session sounds on the communications device (6.9).
-- [ ] Start with Windows, opt-in (6.12).
+Built 2026-12-07; needs the human's desktop test.
+
+- [x] Session sounds on the communications device (6.9): Media Foundation
+      decodes, WASAPI plays; falls back to the default device. Sounds page
+      with Browse and Play.
+- [x] Start with Windows, opt-in (6.12): HKCU Run key, read back from the
+      registry; Start with Windows page.
 
 ## Phase 8: extensions
 

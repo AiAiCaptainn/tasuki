@@ -5,6 +5,7 @@
 
 mod app;
 mod appbar;
+mod autostart;
 mod backdrop;
 mod bar;
 mod dialogs;
@@ -16,6 +17,7 @@ mod notes_watch;
 mod panel;
 mod settings_file;
 mod settings_window;
+mod sound;
 mod startup;
 mod task_write;
 
@@ -39,6 +41,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    let custom_data_dir = args.data_dir.is_some();
     let data_dir = match startup::data_dir(args.data_dir) {
         Ok(dir) => dir,
         Err(error) => {
@@ -111,6 +114,7 @@ fn main() -> ExitCode {
             Ok(Box::new(app::TasukiApp::new(
                 &cc.egui_ctx,
                 &data_dir,
+                custom_data_dir,
                 settings,
                 config,
                 issues,

@@ -236,6 +236,145 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: impl Into<RichText>) -> R
     response
 }
 
+/// A task with its checkbox, or a dash for a task Tasuki cannot tick.
+/// The text wraps under itself, not under the box, and the whole row is
+/// clickable. Returns the row's response; `checked` flips when clicked.
+pub fn task_row(
+    ui: &mut egui::Ui,
+    checked: Option<&mut bool>,
+    text: &str,
+    colour: Color32,
+) -> Response {
+    let line_height = ui.text_style_height(&TextStyle::Body);
+    let box_size = (line_height * 0.8).round();
+    let gap = (line_height * 0.5).round();
+    let padding = 3.0;
+    let width = ui.available_width();
+    let galley = egui::WidgetText::from(RichText::new(text).color(colour)).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Wrap),
+        (width - box_size - gap).max(20.0),
+        TextStyle::Body,
+    );
+    let height = galley.size().y.max(box_size) + 2.0 * padding;
+    let sense = if checked.is_some() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, mut response) = ui.allocate_exact_size(vec2(width, height), sense);
+    let hovered = response.hovered() && checked.is_some();
+    if let Some(checked) = checked {
+        if response.clicked() {
+            *checked = !*checked;
+            response.mark_changed();
+        }
+        let on = *checked;
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), on, text)
+        });
+        response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if ui.is_rect_visible(rect) {
+            paint_check_box(ui, rect, box_size, line_height, padding, on, hovered);
+        }
+    } else if ui.is_rect_visible(rect) {
+        let centre = egui::pos2(
+            rect.left() + box_size / 2.0,
+            rect.top() + padding + line_height / 2.0,
+        );
+        ui.painter().hline(
+            (centre.x - box_size * 0.3)..=(centre.x + box_size * 0.3),
+            centre.y,
+            Stroke::new(1.5, DIM),
+        );
+    }
+    if ui.is_rect_visible(rect) {
+        if hovered {
+            ui.painter().rect_filled(
+                rect.expand2(vec2(6.0, 0.0)),
+                CornerRadius::same(6),
+                Color32::from_white_alpha(8),
+            );
+        }
+        let text_pos = egui::pos2(rect.left() + box_size + gap, rect.top() + padding);
+        ui.painter().galley(text_pos, galley, colour);
+    }
+    response
+}
+
+fn paint_check_box(
+    ui: &egui::Ui,
+    row: egui::Rect,
+    size: f32,
+    line_height: f32,
+    padding: f32,
+    on: bool,
+    hovered: bool,
+) {
+    let centre = egui::pos2(
+        row.left() + size / 2.0,
+        row.top() + padding + line_height / 2.0,
+    );
+    let rect = egui::Rect::from_center_size(centre, Vec2::splat(size));
+    let painter = ui.painter();
+    if on {
+        painter.rect_filled(rect, CornerRadius::same(4), ACCENT);
+        let point = |x: f32, y: f32| egui::pos2(rect.left() + x * size, rect.top() + y * size);
+        painter.line(
+            vec![point(0.24, 0.52), point(0.43, 0.70), point(0.76, 0.32)],
+            Stroke::new((size * 0.13).max(1.5), ON_ACCENT),
+        );
+    } else {
+        let border = if hovered { ACCENT } else { CHECK_BORDER };
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(4),
+            Stroke::new(1.5, border),
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+const CHECK_BORDER: Color32 = Color32::from_rgb(0x6B, 0x74, 0x88);
+
+/// The fill of an ordinary [`pill`] on the bar.
+pub const PILL: Color32 = Color32::from_rgba_premultiplied(16, 16, 16, 16);
+/// The fill of a [`pill`] that needs attention.
+pub const ATTENTION_PILL: Color32 = Color32::from_rgba_premultiplied(37, 33, 13, 40);
+
+/// A short label in a rounded, lightly filled box, for items on the bar.
+pub fn pill(ui: &mut egui::Ui, text: RichText, fill: Color32, clickable: bool) -> Response {
+    let galley = egui::WidgetText::from(text).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        TextStyle::Body,
+    );
+    let padding = vec2(
+        (galley.size().y * 0.45).round(),
+        (galley.size().y * 0.1).round(),
+    );
+    let size = galley.size() + 2.0 * padding;
+    let sense = if clickable {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    if ui.is_rect_visible(rect) {
+        let fill = if clickable && response.hovered() {
+            fill.gamma_multiply(1.8)
+        } else {
+            fill
+        };
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same((size.y / 2.0) as u8), fill);
+        ui.painter()
+            .galley(rect.min + padding, galley, Color32::PLACEHOLDER);
+    }
+    response
+}
+
 fn lerp_colour(from: Color32, to: Color32, t: f32) -> Color32 {
     from.lerp_to_gamma(to, t)
 }

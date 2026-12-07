@@ -2,11 +2,44 @@
 //! only a few pixels tall, so menus use Windows' own.
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, MF_SEPARATOR, MF_STRING, PostMessageW,
     SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_NULL,
 };
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{HSTRING, PCSTR, PCWSTR, w};
+
+/// Draws Windows' own menus dark, to match the rest of Tasuki.
+///
+/// Windows has no documented switch for this. Its dark menus (as in File
+/// Explorer) are turned on per app by `SetPreferredAppMode`, exported from
+/// uxtheme.dll by ordinal 135 only, as many apps use. It is looked up at run
+/// time: if a Windows version lacks it, menus simply stay light.
+pub fn use_dark_menus() {
+    /// `PreferredAppMode::ForceDark`.
+    const FORCE_DARK: i32 = 2;
+    type SetPreferredAppMode = unsafe extern "system" fn(i32) -> i32;
+    type FlushMenuThemes = unsafe extern "system" fn();
+    // SAFETY: loads a system library and looks up two exports by ordinal;
+    // the library stays loaded for the life of the process.
+    unsafe {
+        let Ok(uxtheme) = LoadLibraryW(w!("uxtheme.dll")) else {
+            tracing::info!("dark menus are not available: no uxtheme.dll");
+            return;
+        };
+        let by_ordinal = |ordinal: usize| GetProcAddress(uxtheme, PCSTR(ordinal as *const u8));
+        let (Some(set_mode), Some(flush)) = (by_ordinal(135), by_ordinal(136)) else {
+            tracing::info!("dark menus are not available on this Windows");
+            return;
+        };
+        // SAFETY: on every Windows version that exports them, these
+        // ordinals have these signatures.
+        let set_mode: SetPreferredAppMode = std::mem::transmute(set_mode);
+        let flush: FlushMenuThemes = std::mem::transmute(flush);
+        set_mode(FORCE_DARK);
+        flush();
+    }
+}
 
 /// One menu entry.
 #[derive(Debug, Clone, Copy)]

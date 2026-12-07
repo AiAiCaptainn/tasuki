@@ -9,8 +9,9 @@ use crate::appbar::{self, Dock};
 use crate::backdrop;
 use crate::dialogs::find_window;
 use crate::notes_watch::Snapshot;
+use crate::theme::{ACCENT, DIM, TEXT, hint, strong, task_row};
 use eframe::egui::{
-    self, Color32, Margin, RichText, ScrollArea, Sense, UiBuilder, ViewportBuilder, ViewportId,
+    self, Align, Layout, Margin, RichText, ScrollArea, UiBuilder, ViewportBuilder, ViewportId,
 };
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -22,10 +23,8 @@ use windows::Win32::Foundation::HWND;
 
 const TITLE: &str = "Tasuki tasks";
 const SLIDE: Duration = Duration::from_millis(160);
-const TEXT: Color32 = Color32::from_gray(230);
-const DIM: Color32 = Color32::from_gray(150);
 /// Indentation per nesting level, in logical pixels.
-const INDENT: f32 = 18.0;
+const INDENT: f32 = 22.0;
 
 /// What the user did in the panel this frame.
 #[derive(Debug, Default)]
@@ -189,9 +188,8 @@ fn contents(ui: &mut egui::Ui, config: &Config, snapshot: &Snapshot, width: f32)
         for font in ui.style_mut().text_styles.values_mut() {
             font.size = text_size;
         }
-        ui.visuals_mut().override_text_color = Some(TEXT);
         egui::Frame::NONE
-            .inner_margin(Margin::symmetric(16, 12))
+            .inner_margin(Margin::symmetric(18, 16))
             .show(ui, |ui| {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     sections(ui, config, snapshot, &mut actions);
@@ -203,15 +201,16 @@ fn contents(ui: &mut egui::Ui, config: &Config, snapshot: &Snapshot, width: f32)
 
 fn sections(ui: &mut egui::Ui, config: &Config, snapshot: &Snapshot, actions: &mut PanelActions) {
     if !snapshot.has_root {
-        ui.label(
-            RichText::new("Set the notes folder in the settings to see tasks here.").color(DIM),
-        );
+        ui.label(hint(
+            "Choose your notes folder in the settings to see tasks here.",
+        ));
         return;
     }
+    let body = ui.style().text_styles[&egui::TextStyle::Body].size;
     let mut first = true;
     for (period, (path, content)) in &snapshot.notes {
         if !first {
-            ui.add_space(14.0);
+            ui.add_space(body * 1.4);
         }
         first = false;
         let heading = match period {
@@ -220,31 +219,49 @@ fn sections(ui: &mut egui::Ui, config: &Config, snapshot: &Snapshot, actions: &m
             Period::Month => "This month",
             Period::Year => "This year",
         };
-        ui.label(
-            RichText::new(heading)
-                .strong()
-                .size(ui.style().text_styles[&egui::TextStyle::Body].size * 1.1),
-        );
-        ui.add_space(4.0);
-        let Some(content) = content else {
+        let tasks = content.as_deref().map(parse_tasks).unwrap_or_default();
+        ui.horizontal(|ui| {
+            ui.label(strong(heading).size(body * 1.15).color(TEXT));
+            // How far through the period's tasks, for a quick sense of it.
+            let tickable = tasks
+                .iter()
+                .filter(|task| matches!(task.status, TaskStatus::Open | TaskStatus::Done));
+            let total = tickable.clone().count();
+            let done = tickable
+                .filter(|task| task.status == TaskStatus::Done)
+                .count();
+            if total > 0 {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(hint(format!("{done} of {total}")).small());
+                });
+            }
+        });
+        ui.add_space(body * 0.2);
+        if content.is_none() {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("No note").color(DIM));
-                if ui.button("Open").clicked() {
+                ui.label(hint("No note yet"));
+                let open = ui
+                    .add(egui::Button::new(RichText::new("Open").color(ACCENT)).frame(false))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("Open (or create) this note");
+                if open.clicked() {
                     actions.open_note = Some(*period);
                 }
             });
             continue;
-        };
-        let tasks = parse_tasks(content);
+        }
         let listed = listed_tasks(&tasks, config.task_panel.hide_done);
         if listed.is_empty() {
-            ui.label(RichText::new("No tasks").color(DIM));
+            ui.label(hint(if tasks.is_empty() {
+                "No tasks"
+            } else {
+                "All done"
+            }));
             continue;
         }
+        ui.spacing_mut().item_spacing.y = 0.0;
         for item in listed {
             let task = item.task;
-            let done = task.status == TaskStatus::Done;
-            let mut checked = done;
             let colour = match task.status {
                 TaskStatus::Open => TEXT,
                 _ => DIM,
@@ -259,22 +276,16 @@ fn sections(ui: &mut egui::Ui, config: &Config, snapshot: &Snapshot, actions: &m
                     ..Margin::ZERO
                 })
                 .show(ui, |ui| {
-                    if task.status == TaskStatus::Open || done {
-                        let response =
-                            ui.checkbox(&mut checked, RichText::new(&task.text).color(colour));
-                        if response.changed() {
+                    if matches!(task.status, TaskStatus::Open | TaskStatus::Done) {
+                        let mut checked = task.status == TaskStatus::Done;
+                        if task_row(ui, Some(&mut checked), &task.text, colour).changed() {
                             actions.toggle =
                                 Some((path.clone(), task.line, task.raw.clone(), checked));
                         }
                     } else {
                         // Other statuses (`[-]`, `[>]`, ...) are shown but not
                         // ticked from here: Tasuki does not know what they mean.
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(format!("\u{2013} {}", task.text)).color(colour),
-                            )
-                            .sense(Sense::hover()),
-                        );
+                        task_row(ui, None, &task.text, colour);
                     }
                 });
         }

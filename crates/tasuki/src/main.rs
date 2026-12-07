@@ -68,6 +68,7 @@ fn main() -> ExitCode {
         default_hook(info);
     }));
     appbar::install_console_handler();
+    menu::use_dark_menus();
 
     let _instance = match startup::single_instance(&data_dir) {
         Ok(Some(guard)) => guard,

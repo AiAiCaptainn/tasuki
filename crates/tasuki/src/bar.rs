@@ -6,6 +6,7 @@
 
 use crate::extension_host::Item;
 use crate::notes_watch::Snapshot;
+use crate::theme::{self, ATTENTION_PILL, PILL};
 use chrono::NaiveDateTime;
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, UiBuilder, Vec2, pos2, vec2,
@@ -118,7 +119,7 @@ pub fn show(
             }
             let session = sessions::current(&config.sessions, time);
             if let Some(session) = session {
-                ui.add(egui::Label::new(RichText::new(&session.name).color(DIM)));
+                theme::pill(ui, RichText::new(&session.name).color(DIM), PILL, false);
             }
             let time_left = session.map(|session| {
                 egui::WidgetText::from(RichText::new(humanize(session.time_left(time))).color(DIM))
@@ -172,14 +173,13 @@ pub fn show(
             }
             // Laid out right to left, so the last item goes first.
             for (extension, item) in extension_items.iter().rev() {
-                let colour = match item.role {
-                    Role::Normal => TEXT,
-                    Role::Dim => DIM,
-                    Role::Attention => ATTENTION,
+                let (colour, fill) = match item.role {
+                    Role::Normal => (TEXT, PILL),
+                    Role::Dim => (DIM, PILL),
+                    Role::Attention => (ATTENTION, ATTENTION_PILL),
                 };
-                let mut response = ui.add(
-                    egui::Label::new(RichText::new(&item.text).color(colour)).sense(Sense::click()),
-                );
+                let mut response =
+                    theme::pill(ui, RichText::new(&item.text).color(colour), fill, true);
                 if !item.tooltip.is_empty() {
                     response = response.on_hover_text(&item.tooltip);
                 }
@@ -196,13 +196,12 @@ pub fn show(
             }
             // Laid out right to left, so the last chore goes first.
             for (index, (name, status)) in notes.chores.iter().enumerate().rev() {
-                let colour = match status.state {
+                let (colour, fill) = match status.state {
                     ChoreState::Hidden => continue,
-                    ChoreState::Due => TEXT,
-                    ChoreState::Overdue => ATTENTION,
+                    ChoreState::Due => (TEXT, PILL),
+                    ChoreState::Overdue => (ATTENTION, ATTENTION_PILL),
                 };
-                let clicked = ui
-                    .add(egui::Label::new(RichText::new(name).color(colour)).sense(Sense::click()))
+                let clicked = theme::pill(ui, RichText::new(name).color(colour), fill, true)
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .on_hover_text(status.tooltip())
                     .clicked();
@@ -237,17 +236,27 @@ fn task_panel_button(ui: &mut egui::Ui, open: bool) -> bool {
 /// was clicked.
 fn current_task(ui: &mut egui::Ui, notes: &Snapshot) -> bool {
     // The original's font drew ` -> ` as an arrow; Segoe UI needs the real one.
-    let (text, colour) = match &notes.current_task {
-        Some(chain) => (chain.join(" \u{2192} "), TEXT),
-        None => ("No current task".to_owned(), DIM),
-    };
-    ui.add(
-        egui::Label::new(RichText::new(text).color(colour))
-            .truncate()
-            .sense(Sense::click()),
-    )
-    .on_hover_cursor(egui::CursorIcon::PointingHand)
-    .clicked()
+    // The arrows are dimmed so the steps stand out.
+    let font = ui.style().text_styles[&egui::TextStyle::Body].clone();
+    let mut job = egui::text::LayoutJob::default();
+    match &notes.current_task {
+        Some(chain) => {
+            for (index, step) in chain.iter().enumerate() {
+                if index > 0 {
+                    job.append(
+                        " \u{2192} ",
+                        0.0,
+                        egui::TextFormat::simple(font.clone(), DIM),
+                    );
+                }
+                job.append(step, 0.0, egui::TextFormat::simple(font.clone(), TEXT));
+            }
+        }
+        None => job.append("No current task", 0.0, egui::TextFormat::simple(font, DIM)),
+    }
+    ui.add(egui::Label::new(job).truncate().sense(Sense::click()))
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }
 
 /// The open-notes button: only drawn while the pointer is over the bar, but

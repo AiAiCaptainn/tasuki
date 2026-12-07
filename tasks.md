@@ -106,7 +106,8 @@ Escape not yet confirmed.
 
 ## Phase 6: settings window
 
-Built 2026-12-07; needs the human's desktop test.
+Built and tested by the human 2026-12-07 (after layout fixes: fixed-width
+text boxes, note periods as wrapping blocks).
 
 - [x] Settings window shell, validation and save (6.11): an egui viewport;
       edits a copy, checks it with `Config::sanitize`, saves 0.6 s after

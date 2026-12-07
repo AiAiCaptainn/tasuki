@@ -86,3 +86,9 @@ source release:
   the panel's window by title with `EnumThreadWindows`.
 - Bar positions in `tasuki.log` (debug level) are the quickest way to see
   who moved what.
+
+- Bright one-pixel line along the top of the bar or panel: winit's
+  "undecorated shadow" moves the client area down by one pixel
+  (WM_NCCALCSIZE), and Windows 11 draws its border there. The AppBar
+  subclass answers WM_NCCALCSIZE itself. Check with the log line "window as
+  egui sees it": inner should start at y 0.0, not 0.8.

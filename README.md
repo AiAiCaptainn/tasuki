@@ -13,7 +13,15 @@ relay.
 > **Status:** early. There are no downloads yet; build it from source (see
 > [Building](#building)). It needs Windows 10 or 11.
 
+![The left end of the bar: the task panel button, the current session, the current task and the time left](docs/screenshots/bar-left.png)
+
+![The right end of the bar: two chores, one overdue in yellow, then the date and time](docs/screenshots/bar-right.png)
+
+The screenshots use an invented demo vault; `scripts/demo-vault.py` builds it.
+
 ## What it shows
+
+<img src="docs/screenshots/task-panel.png" alt="The task panel, listing today's, this week's, this month's and this year's tasks with checkboxes" width="300" align="right">
 
 From left to right:
 
@@ -61,7 +69,9 @@ It can also:
 5. Add chores, sounds and the rest when you like. Changes apply as you make
    them.
 
-To quit, right-click the bar and choose **Quit**.
+To quit, right-click the bar and choose **Quit Tasuki**.
+
+![The settings window, open on the Sessions page](docs/screenshots/settings.png)
 
 ## Notes and tasks
 

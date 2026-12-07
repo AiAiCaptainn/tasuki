@@ -58,7 +58,7 @@ pub struct DayPeriods {
     pub rest: LabelledWindow,
     /// Sleep: the label replaces the session progress.
     pub sleep: LabelledWindow,
-    /// Very late: the sleep label is shown, in red.
+    /// Very late: the sleep label is shown, in yellow.
     pub very_late: TimeWindow,
 }
 

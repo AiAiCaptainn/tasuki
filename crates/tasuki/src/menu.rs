@@ -64,3 +64,28 @@ pub fn show(owner: HWND, items: &[Item<'_>]) -> Option<u32> {
         u32::try_from(chosen.0).ok().filter(|&id| id != 0)
     }
 }
+
+/// Opens a file with its default app (for example `config.toml` in the
+/// user's text editor).
+pub fn open_file(path: &std::path::Path) {
+    let file = HSTRING::from(path.as_os_str());
+    // SAFETY: asks the shell to open an existing file; no handles are kept.
+    let result = unsafe {
+        windows::Win32::UI::Shell::ShellExecuteW(
+            None,
+            windows::core::w!("open"),
+            &file,
+            None,
+            None,
+            windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
+        )
+    };
+    // ShellExecuteW reports success with a value above 32.
+    if result.0 as isize <= 32 {
+        tracing::warn!(
+            "could not open {} (code {})",
+            path.display(),
+            result.0 as isize
+        );
+    }
+}

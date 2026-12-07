@@ -55,17 +55,22 @@ request: signing out with the bar running.
       logging to `tasuki.log`.
 - [x] Single instance per data folder.
 - [x] Native right-click menu: Reload settings, Quit.
-- [ ] Icon loading; copy the first Tabler icons, LICENSE and NOTICE.md
-      (6.13). Moved to phase 3, where the first icon (the task panel button)
-      is needed; it needs an SVG library, to be approved then.
+- [x] Icon loading: moved to phase 3 (done there).
 
 ## Phase 3: top bar
 
-- [ ] Layout: left, centre and right areas.
-- [ ] Date and time (6.1).
-- [ ] Session progress, current session and time left (6.2).
-- [ ] Rest, sleep and very-late displays (6.3).
-- [ ] Right-click menu: add Settings (Reload and Quit exist) (6.12).
+Built 2026-12-07; needs the human's desktop test.
+
+- [x] Icons: `egui_extras` (svg only, approved), `scripts/copy-tabler-icon.py`
+      copies icons with Tabler's licence and updates `NOTICE.md` (6.13).
+- [x] Layout: left, centre and right areas.
+- [x] Task panel button (left end); the panel itself is phase 5.
+- [x] Date and time (6.1).
+- [x] Session progress, current session and time left (6.2). Segments are
+      as wide as their sessions; hovering shows name and times.
+- [x] Rest, sleep and very-late displays (6.3).
+- [x] Right-click menu: Open settings file (until the settings window in
+      phase 6), Reload settings, Quit (6.12).
 
 ## Phase 4: notes
 

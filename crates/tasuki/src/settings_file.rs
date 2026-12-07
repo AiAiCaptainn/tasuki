@@ -60,6 +60,10 @@ impl SettingsFile {
         Some(self.read())
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Reads the file again now (the menu's "Reload settings").
     pub fn reload_now(&mut self) -> (Config, Vec<ConfigIssue>) {
         tracing::info!("reloading settings");

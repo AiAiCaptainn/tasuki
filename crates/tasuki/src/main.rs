@@ -5,6 +5,7 @@
 
 mod app;
 mod appbar;
+mod bar;
 mod fonts;
 mod menu;
 mod settings_file;
@@ -98,6 +99,7 @@ fn main() -> ExitCode {
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
             cc.egui_ctx.set_visuals(egui::Visuals::dark());
+            egui_extras::install_image_loaders(&cc.egui_ctx);
             Ok(Box::new(app::TasukiApp::new(settings, config, issues)))
         }),
     );

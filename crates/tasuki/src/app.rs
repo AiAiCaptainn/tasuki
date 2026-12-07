@@ -1,16 +1,15 @@
-//! The bar window (plan.md sections 5 and 6). Phase 2 shows only the clock;
-//! the full layout comes in phase 3.
+//! The bar window (plan.md sections 5 and 6).
 
-use crate::{appbar, menu, settings_file::SettingsFile};
-use eframe::egui::{self, Align, Color32, Layout, Sense};
+use crate::{appbar, bar, menu, settings_file::SettingsFile};
+use eframe::egui;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::time::{Duration, Instant};
-use tasuki_core::clock::format_date_time;
 use tasuki_core::config::{Config, ConfigIssue};
 use windows::Win32::Foundation::HWND;
 
-const MENU_RELOAD: u32 = 1;
-const MENU_QUIT: u32 = 2;
+const MENU_OPEN_SETTINGS: u32 = 1;
+const MENU_RELOAD: u32 = 2;
+const MENU_QUIT: u32 = 3;
 
 pub struct TasukiApp {
     config: Config,
@@ -48,6 +47,10 @@ impl TasukiApp {
         let Some(hwnd) = self.hwnd else { return };
         let items = [
             menu::Item::Command {
+                id: MENU_OPEN_SETTINGS,
+                label: "Open settings file",
+            },
+            menu::Item::Command {
                 id: MENU_RELOAD,
                 label: "Reload settings",
             },
@@ -58,6 +61,9 @@ impl TasukiApp {
             },
         ];
         match menu::show(hwnd, &items) {
+            // Until the settings window exists (phase 6), open the file in
+            // the user's editor; changes are picked up when it is saved.
+            Some(MENU_OPEN_SETTINGS) => menu::open_file(self.settings.path()),
             Some(MENU_RELOAD) => {
                 let (config, issues) = self.settings.reload_now();
                 self.apply(config, issues);
@@ -112,35 +118,12 @@ impl eframe::App for TasukiApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        ui.visuals_mut().override_text_color = Some(Color32::from_gray(230));
-        let background = ui.interact(
-            ui.max_rect(),
-            egui::Id::unique("tasuki-bar"),
-            Sense::click(),
-        );
-
         let now = chrono::Local::now().naive_local();
-        let clock = format_date_time(now, self.config.clock);
-        ui.horizontal_centered(|ui| {
-            ui.add_space(12.0);
-            ui.label("Tasuki");
-            if !self.issues.is_empty() {
-                let tooltip = self
-                    .issues
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                ui.colored_label(Color32::from_rgb(255, 170, 90), "Settings problem")
-                    .on_hover_text(tooltip);
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(12.0);
-                ui.label(clock);
-            });
-        });
-
-        if background.secondary_clicked() {
+        let actions = bar::show(ui, &self.config, &self.issues, now);
+        if actions.task_panel_clicked {
+            tracing::info!("task panel button clicked (the panel arrives in phase 5)");
+        }
+        if actions.menu_requested {
             self.show_menu(ui.ctx());
         }
     }

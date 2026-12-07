@@ -329,6 +329,14 @@ Rust has no stable plugin ABI, so extensions run **out of process**:
   crashing extension is logged and its items removed; the bar keeps running.
 - Protocol types live in `tasuki-extension-api` so Rust extensions can share
   them; extensions in other languages just follow the documented JSON.
+- Built: messages `hello`/`click`/`shutdown` to the extension,
+  `hello`/`set_item`/`remove_item` from it (roles normal, dim, attention; no
+  red). Started without a console window, in the program's folder, inside
+  a job object that ends it with Tasuki. Restarted after 2 s, 10 s, 1 min,
+  then every 5 min; a 5-minute run resets that. At most 20 items of 200
+  characters each. Settings: `[[extensions]] enabled, program, args`.
+  Documentation for extension authors:
+  `crates/tasuki-extension-api/PROTOCOL.md`.
 
 #### First extension: system monitor (sibling repo, public)
 

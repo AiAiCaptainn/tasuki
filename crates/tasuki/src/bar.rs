@@ -4,6 +4,7 @@
 //! session progress or "sleep time" in the centre, warnings and the date on
 //! the right).
 
+use crate::extension_host::Item;
 use crate::notes_watch::Snapshot;
 use chrono::NaiveDateTime;
 use eframe::egui::{
@@ -14,6 +15,7 @@ use tasuki_core::clock::format_date_time;
 use tasuki_core::config::{Config, ConfigIssue};
 use tasuki_core::duration::humanize;
 use tasuki_core::sessions::{self, Session};
+use tasuki_extension_api::{Button, Role};
 
 /// Text colours on the dark bar.
 const TEXT: Color32 = Color32::from_gray(230);
@@ -37,7 +39,7 @@ const GAP: f32 = 20.0;
 const SPACING: f32 = 12.0;
 
 /// What the user did on the bar this frame.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Actions {
     pub task_panel_clicked: bool,
     pub menu_requested: bool,
@@ -47,6 +49,9 @@ pub struct Actions {
     pub note_menu_requested: bool,
     /// A chore was clicked (its index in the snapshot's chores).
     pub chore_clicked: Option<usize>,
+    /// An extension's item was clicked: the extension, the item and the
+    /// button.
+    pub extension_clicked: Option<(usize, String, Button)>,
 }
 
 /// Draws the whole bar for the time `now`.
@@ -55,6 +60,7 @@ pub fn show(
     config: &Config,
     issues: &[ConfigIssue],
     notes: &Snapshot,
+    extension_items: &[(usize, Item)],
     panel_open: bool,
     now: NaiveDateTime,
 ) -> Actions {
@@ -163,6 +169,30 @@ pub fn show(
                     .join("\n");
                 ui.label(RichText::new("Settings problem").color(ATTENTION))
                     .on_hover_text(details);
+            }
+            // Laid out right to left, so the last item goes first.
+            for (extension, item) in extension_items.iter().rev() {
+                let colour = match item.role {
+                    Role::Normal => TEXT,
+                    Role::Dim => DIM,
+                    Role::Attention => ATTENTION,
+                };
+                let mut response = ui.add(
+                    egui::Label::new(RichText::new(&item.text).color(colour)).sense(Sense::click()),
+                );
+                if !item.tooltip.is_empty() {
+                    response = response.on_hover_text(&item.tooltip);
+                }
+                let button = if response.clicked() {
+                    Some(Button::Left)
+                } else if response.secondary_clicked() {
+                    Some(Button::Right)
+                } else {
+                    None
+                };
+                if let Some(button) = button {
+                    actions.extension_clicked = Some((*extension, item.id.clone(), button));
+                }
             }
             // Laid out right to left, so the last chore goes first.
             for (index, (name, status)) in notes.chores.iter().enumerate().rev() {

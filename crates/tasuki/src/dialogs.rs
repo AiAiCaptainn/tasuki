@@ -23,6 +23,8 @@ pub enum Pick {
     Note,
     /// A sound file.
     Sound,
+    /// A program (an extension).
+    Program,
 }
 
 /// Shows the picker over `owner`, starting in `start` if it exists.
@@ -53,18 +55,21 @@ fn show(
         let mut options = dialog.GetOptions()? | FOS_FORCEFILESYSTEM;
         match what {
             Pick::Folder => options |= FOS_PICKFOLDERS,
-            Pick::Note | Pick::Sound => {
+            Pick::Note | Pick::Sound | Pick::Program => {
                 options |= FOS_FILEMUSTEXIST;
-                let wanted = if what == Pick::Note {
-                    COMDLG_FILTERSPEC {
+                let wanted = match what {
+                    Pick::Note => COMDLG_FILTERSPEC {
                         pszName: w!("Markdown notes"),
                         pszSpec: w!("*.md"),
-                    }
-                } else {
-                    COMDLG_FILTERSPEC {
+                    },
+                    Pick::Sound => COMDLG_FILTERSPEC {
                         pszName: w!("Sounds"),
                         pszSpec: w!("*.mp3;*.wav;*.m4a;*.wma;*.flac"),
-                    }
+                    },
+                    _ => COMDLG_FILTERSPEC {
+                        pszName: w!("Programs"),
+                        pszSpec: w!("*.exe;*.cmd;*.bat"),
+                    },
                 };
                 let filters = [
                     wanted,

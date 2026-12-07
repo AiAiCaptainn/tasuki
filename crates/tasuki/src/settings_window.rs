@@ -19,6 +19,7 @@ use tasuki_core::chores::{Chore, ChoreSettings};
 use tasuki_core::clock::ClockStyle;
 use tasuki_core::config::{Config, ConfigIssue};
 use tasuki_core::day_periods::TimeWindow;
+use tasuki_core::extensions::{ExtensionConfig, join_args, split_args};
 use tasuki_core::notes::{OpenWith, Period};
 use tasuki_core::obsidian_import::{self, DAILY_NOTES_FILE, PERIODIC_NOTES_FILE};
 use tasuki_core::sessions::Session;
@@ -38,10 +39,11 @@ enum Page {
     Sounds,
     Appearance,
     Startup,
+    Extensions,
 }
 
 impl Page {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Sessions,
         Self::DayPeriods,
         Self::Chores,
@@ -49,6 +51,7 @@ impl Page {
         Self::Sounds,
         Self::Appearance,
         Self::Startup,
+        Self::Extensions,
     ];
 
     fn title(self) -> &'static str {
@@ -60,6 +63,7 @@ impl Page {
             Self::Sounds => "Sounds",
             Self::Appearance => "Appearance",
             Self::Startup => "Start with Windows",
+            Self::Extensions => "Extensions",
         }
     }
 
@@ -73,6 +77,7 @@ impl Page {
             Self::Sounds => &["sounds"],
             Self::Appearance => &["appearance", "task_panel", "clock"],
             Self::Startup => &[],
+            Self::Extensions => &["extensions"],
         }
     }
 }
@@ -99,6 +104,10 @@ pub struct SettingsWindow {
     autostart: Autostart,
     /// The startup entry as last read from the registry.
     autostart_entry: Result<Option<String>, String>,
+    /// Argument text per extension, so quotes and spaces can be typed.
+    extension_args: Vec<String>,
+    /// How each saved extension is doing (from the host).
+    extension_statuses: Vec<String>,
 }
 
 impl SettingsWindow {
@@ -117,6 +126,8 @@ impl SettingsWindow {
             hwnd: None,
             autostart,
             autostart_entry: Ok(None),
+            extension_args: Vec::new(),
+            extension_statuses: Vec::new(),
         };
         window.reset(config);
         window
@@ -126,6 +137,11 @@ impl SettingsWindow {
         self.draft = config.clone();
         self.saved = config.clone();
         self.keywords = keyword_texts(&config.chores);
+        self.extension_args = config
+            .extensions
+            .iter()
+            .map(|e| join_args(&e.args))
+            .collect();
         self.problems.clear();
         self.import_report.clear();
         self.save_error = None;
@@ -152,10 +168,16 @@ impl SettingsWindow {
     }
 
     /// Shows the window while open. Returns settings to save and apply.
-    pub fn show(&mut self, ctx: &egui::Context, today: NaiveDate) -> Option<Config> {
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        today: NaiveDate,
+        extension_statuses: &[String],
+    ) -> Option<Config> {
         if !self.open {
             return None;
         }
+        self.extension_statuses = extension_statuses.to_vec();
         let id = ViewportId::from_hash_of("tasuki-settings");
         let builder = ViewportBuilder::default()
             .with_title(TITLE)
@@ -262,6 +284,7 @@ impl SettingsWindow {
                     Page::Sounds => self.sounds_page(ui),
                     Page::Appearance => self.appearance_page(ui),
                     Page::Startup => self.startup_page(ui),
+                    Page::Extensions => self.extensions_page(ui),
                 }
             });
         });
@@ -680,6 +703,80 @@ impl SettingsWindow {
                     );
                 }
             }
+        }
+    }
+
+    fn extensions_page(&mut self, ui: &mut egui::Ui) {
+        let owner = self.hwnd;
+        let list = &mut self.draft.extensions;
+        ui.label(
+            RichText::new(
+                "Extensions are separate programs that add items to the bar, such as the \
+                 system monitor. Tasuki starts them, and starts them again if they stop. \
+                 Only add programs you trust: they run as you.",
+            )
+            .color(DIM),
+        );
+        ui.add_space(8.0);
+        if self.extension_args.len() != list.len() {
+            self.extension_args = list.iter().map(|e| join_args(&e.args)).collect();
+        }
+        let saved = self.saved.extensions.clone();
+        let mut remove = None;
+        for (index, (extension, args)) in list.iter_mut().zip(&mut self.extension_args).enumerate()
+        {
+            ui.push_id(("extension", index), |ui| {
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut extension.enabled, "");
+                    ui.label("Program");
+                    text_box(ui, &mut extension.program, 360.0, "path to the program");
+                    if ui.button("Browse…").clicked() {
+                        let current = PathBuf::from(extension.program.trim());
+                        let start = current.parent().filter(|dir| dir.is_dir());
+                        if let Some(file) = dialogs::pick(owner, Pick::Program, start) {
+                            extension.program = file.display().to_string();
+                        }
+                    }
+                    if ui.button("Remove").clicked() {
+                        remove = Some(index);
+                    }
+                });
+                ui.indent("details", |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Arguments");
+                        if text_box(ui, args, 360.0, "none").changed() {
+                            extension.args = split_args(args);
+                        }
+                    });
+                    let program = PathBuf::from(extension.program.trim());
+                    let status = if !extension.program.trim().is_empty() && !program.is_file() {
+                        RichText::new("Program not found.").color(ATTENTION)
+                    } else if saved.get(index) != Some(extension) {
+                        RichText::new("Starts when the change is saved.").color(DIM)
+                    } else {
+                        match self.extension_statuses.get(index) {
+                            Some(status) if status.starts_with("Running") || status == "Off." => {
+                                RichText::new(status).color(DIM)
+                            }
+                            Some(status) => RichText::new(status).color(ATTENTION),
+                            None => RichText::new(""),
+                        }
+                    };
+                    ui.label(status);
+                });
+            });
+            ui.add_space(8.0);
+        }
+        if let Some(index) = remove {
+            list.remove(index);
+            self.extension_args.remove(index);
+        }
+        if list.is_empty() {
+            ui.label(RichText::new("No extensions yet.").color(DIM));
+        }
+        if ui.button("Add extension").clicked() {
+            list.push(ExtensionConfig::default());
+            self.extension_args.push(String::new());
         }
     }
 

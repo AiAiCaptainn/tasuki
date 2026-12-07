@@ -11,6 +11,7 @@ pub mod config;
 pub mod day_periods;
 pub mod duration;
 pub mod english;
+pub mod extensions;
 pub mod moment;
 pub mod notes;
 pub mod obsidian;

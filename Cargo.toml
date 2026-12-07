@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/tasuki-core", "crates/tasuki"]
+members = ["crates/tasuki-core", "crates/tasuki-extension-api", "crates/tasuki"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ publish = false
 # Dependencies are pinned here once approved (AGENTS.md section 8).
 [workspace.dependencies]
 tasuki-core = { path = "crates/tasuki-core" }
+tasuki-extension-api = { path = "crates/tasuki-extension-api" }
 # Approved by the human, 2026-12-07.
 chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -33,6 +34,7 @@ windows = { version = "0.101.0", features = [
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Console",
+    "Win32_System_JobObjects",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_System_Threading",

@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 tasuki-core.workspace = true
+tasuki-extension-api.workspace = true
 chrono = { workspace = true, features = ["clock"] }
 eframe.workspace = true
 egui_extras.workspace = true

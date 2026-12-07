@@ -132,9 +132,14 @@ session change, the Run entry in Task Manager).
 
 ## Phase 8: extensions
 
-- [ ] `tasuki-extension-api` protocol types and documentation (6.10).
-- [ ] Extension host: start, read, write, restart, crash handling.
-- [ ] Bar items from extensions on the right of the bar.
+Built 2026-12-07; needs the human's desktop test.
+
+- [x] `tasuki-extension-api` protocol types and documentation (6.10):
+      `crates/tasuki-extension-api`, `PROTOCOL.md`.
+- [x] Extension host: start, read, write, restart with back-off, crash
+      handling, job object so extensions end with Tasuki.
+- [x] Bar items from extensions on the right of the bar; clicks sent back.
+- [x] Extensions page in the settings window, with each one's status.
 - [ ] System monitor extension in its own sibling repo: CPU, RAM, VRAM
       (DXGI), GPU counters (6.10).
 

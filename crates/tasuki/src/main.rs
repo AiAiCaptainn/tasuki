@@ -9,6 +9,7 @@ mod autostart;
 mod backdrop;
 mod bar;
 mod dialogs;
+mod extension_host;
 mod fonts;
 mod history_file;
 mod menu;

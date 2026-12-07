@@ -1,6 +1,7 @@
 //! The bar window (plan.md sections 5 and 6).
 
 use crate::autostart::Autostart;
+use crate::extension_host::ExtensionHost;
 use crate::history_file::HistoryFile;
 use crate::notes_watch::{NotesWatch, Snapshot};
 use crate::panel::TaskPanel;
@@ -43,6 +44,7 @@ pub struct TasukiApp {
     settings_window: SettingsWindow,
     /// The session the day was in last frame (`None` before the first).
     last_slot: Option<SessionSlot>,
+    extensions: ExtensionHost,
 }
 
 impl TasukiApp {
@@ -71,6 +73,7 @@ impl TasukiApp {
                 Autostart::new(custom_data_dir.then_some(data_dir)),
             ),
             last_slot: None,
+            extensions: ExtensionHost::new(ctx.clone(), &config.extensions),
             config,
             issues,
             settings,
@@ -99,6 +102,9 @@ impl TasukiApp {
                 .set_settings(config.notes.clone(), config.chores.clone());
         }
         self.settings_window.settings_reloaded(&config);
+        if config.extensions != self.config.extensions {
+            self.extensions.set_config(&config.extensions);
+        }
         if config.task_panel.width != self.config.task_panel.width {
             self.panel.set_width(config.task_panel.width);
         }
@@ -243,6 +249,7 @@ impl eframe::App for TasukiApp {
             tracing::debug!("window as egui sees it: {viewport}");
             self.last_viewport = viewport;
         }
+        self.extensions.update();
         if let Some((config, issues)) = self.settings.reload_if_changed() {
             self.apply(config, issues);
         }
@@ -254,11 +261,13 @@ impl eframe::App for TasukiApp {
         let now = chrono::Local::now().naive_local();
         self.play_session_sound(now.time());
         let snapshot = self.notes.snapshot();
+        let extension_items = self.extensions.items();
         let actions = bar::show(
             ui,
             &self.config,
             &self.issues,
             &snapshot,
+            &extension_items,
             self.panel.is_open(),
             now,
         );
@@ -271,6 +280,9 @@ impl eframe::App for TasukiApp {
         }
         if let Some(index) = actions.chore_clicked {
             self.show_chore_menu(&snapshot, index, today);
+        }
+        if let Some((extension, item, button)) = actions.extension_clicked {
+            self.extensions.click(extension, &item, button);
         }
 
         let panel = self.panel.show(ui.ctx(), &self.config, &snapshot);
@@ -287,7 +299,8 @@ impl eframe::App for TasukiApp {
             self.panel.close();
         }
 
-        if let Some(config) = self.settings_window.show(ui.ctx(), today) {
+        let statuses = self.extensions.statuses();
+        if let Some(config) = self.settings_window.show(ui.ctx(), today, &statuses) {
             let result = self.settings.save(&config);
             let saved = result.is_ok();
             self.settings_window.save_result(result);
@@ -318,5 +331,6 @@ impl eframe::App for TasukiApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         appbar::remove_all();
+        self.extensions.stop_all();
     }
 }

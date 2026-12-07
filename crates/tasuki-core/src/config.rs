@@ -8,6 +8,7 @@ use crate::appearance::Appearance;
 use crate::chores::ChoreSettings;
 use crate::clock::ClockStyle;
 use crate::day_periods::DayPeriods;
+use crate::extensions::{self, ExtensionConfig};
 use crate::notes::NotesSettings;
 use crate::sessions::{self, Session};
 use crate::sounds::SoundSettings;
@@ -28,6 +29,7 @@ pub struct Config {
     pub task_panel: TaskPanelSettings,
     pub sounds: SoundSettings,
     pub sessions: Vec<Session>,
+    pub extensions: Vec<ExtensionConfig>,
 }
 
 impl Default for Config {
@@ -41,6 +43,7 @@ impl Default for Config {
             task_panel: TaskPanelSettings::default(),
             sounds: SoundSettings::default(),
             sessions: sessions::default_sessions(),
+            extensions: Vec::new(),
         }
     }
 }
@@ -68,7 +71,7 @@ impl fmt::Display for ConfigIssue {
     }
 }
 
-const SECTIONS: [&str; 8] = [
+const SECTIONS: [&str; 9] = [
     "appearance",
     "clock",
     "day_periods",
@@ -77,6 +80,7 @@ const SECTIONS: [&str; 8] = [
     "task_panel",
     "sounds",
     "sessions",
+    "extensions",
 ];
 
 impl Config {
@@ -111,6 +115,7 @@ impl Config {
             task_panel: section(&table, "task_panel", defaults.task_panel, &mut issues),
             sounds: section(&table, "sounds", defaults.sounds, &mut issues),
             sessions: section(&table, "sessions", defaults.sessions, &mut issues),
+            extensions: section(&table, "extensions", defaults.extensions, &mut issues),
         };
         issues.extend(config.sanitize());
         (config, issues)
@@ -140,6 +145,9 @@ impl Config {
         }
         for message in self.chores.sanitize() {
             issues.push(ConfigIssue::new("chores", message));
+        }
+        for message in extensions::sanitize(&mut self.extensions) {
+            issues.push(ConfigIssue::new("extensions", message));
         }
         for message in self.task_panel.sanitize() {
             issues.push(ConfigIssue::new("task_panel", message));
@@ -212,6 +220,11 @@ mod tests {
         config.task_panel.hide_done = true;
         config.sounds.session_ended = "C:/Sounds/end.mp3".into();
         config.sessions[0].sound = "C:/Sounds/start.wav".into();
+        config.extensions.push(ExtensionConfig {
+            enabled: false,
+            program: "C:/Tools/example-extension.exe".into(),
+            args: vec!["--example".into(), "two words".into()],
+        });
         let text = config.to_toml().unwrap();
         let (loaded, issues) = Config::load(&text);
         assert!(issues.is_empty(), "{issues:?}\n{text}");

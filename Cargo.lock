@@ -2516,6 +2516,7 @@ dependencies = [
  "egui_extras",
  "raw-window-handle",
  "tasuki-core",
+ "tasuki-extension-api",
  "tracing",
  "tracing-subscriber",
  "windows 0.101.0",
@@ -2529,6 +2530,14 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "tasuki-extension-api"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

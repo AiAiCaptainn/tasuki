@@ -13,6 +13,7 @@ use crate::notes::NotesSettings;
 use crate::sessions::{self, Session};
 use crate::sounds::SoundSettings;
 use crate::task_panel::TaskPanelSettings;
+use crate::updates::UpdateSettings;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -30,6 +31,7 @@ pub struct Config {
     pub sounds: SoundSettings,
     pub sessions: Vec<Session>,
     pub extensions: Vec<ExtensionConfig>,
+    pub updates: UpdateSettings,
 }
 
 impl Default for Config {
@@ -44,6 +46,7 @@ impl Default for Config {
             sounds: SoundSettings::default(),
             sessions: sessions::default_sessions(),
             extensions: Vec::new(),
+            updates: UpdateSettings::default(),
         }
     }
 }
@@ -71,7 +74,7 @@ impl fmt::Display for ConfigIssue {
     }
 }
 
-const SECTIONS: [&str; 9] = [
+const SECTIONS: [&str; 10] = [
     "appearance",
     "clock",
     "day_periods",
@@ -81,6 +84,7 @@ const SECTIONS: [&str; 9] = [
     "sounds",
     "sessions",
     "extensions",
+    "updates",
 ];
 
 impl Config {
@@ -116,6 +120,7 @@ impl Config {
             sounds: section(&table, "sounds", defaults.sounds, &mut issues),
             sessions: section(&table, "sessions", defaults.sessions, &mut issues),
             extensions: section(&table, "extensions", defaults.extensions, &mut issues),
+            updates: section(&table, "updates", defaults.updates, &mut issues),
         };
         issues.extend(config.sanitize());
         (config, issues)

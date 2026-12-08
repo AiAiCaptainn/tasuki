@@ -5,11 +5,13 @@
 
 use crate::autostart::Autostart;
 use crate::dialogs::{self, Pick};
+use crate::markdown;
 use crate::sound;
 use crate::theme::{
     self, ACCENT, ATTENTION, CONTROL_BORDER, DIM, INPUT, SIDEBAR, TEXT, button, card, field, hint,
     icon_button, icons, strong, toggle,
 };
+use crate::updater::{self, Status, Updater};
 use chrono::{NaiveDate, NaiveTime, Timelike, Weekday};
 use eframe::egui::{
     self, Align, Align2, Color32, ComboBox, CornerRadius, DragValue, FontId, IconData, ImageSource,
@@ -29,6 +31,7 @@ use tasuki_core::notes::{OpenWith, Period};
 use tasuki_core::obsidian_import::{self, DAILY_NOTES_FILE, PERIODIC_NOTES_FILE};
 use tasuki_core::sessions::Session;
 use tasuki_core::task_panel::TaskPanelSettings;
+use tasuki_core::updates::Channel;
 
 const TITLE: &str = "Tasuki settings";
 /// How long after the last edit a valid change is saved.
@@ -48,10 +51,11 @@ enum Page {
     Appearance,
     Startup,
     Extensions,
+    Updates,
 }
 
 impl Page {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Sessions,
         Self::DayPeriods,
         Self::Chores,
@@ -60,6 +64,7 @@ impl Page {
         Self::Appearance,
         Self::Startup,
         Self::Extensions,
+        Self::Updates,
     ];
 
     fn title(self) -> &'static str {
@@ -72,6 +77,7 @@ impl Page {
             Self::Appearance => "Appearance",
             Self::Startup => "Start with Windows",
             Self::Extensions => "Extensions",
+            Self::Updates => "Updates",
         }
     }
 
@@ -85,6 +91,7 @@ impl Page {
             Self::Appearance => icons::appearance(),
             Self::Startup => icons::startup(),
             Self::Extensions => icons::extensions(),
+            Self::Updates => icons::updates(),
         }
     }
 
@@ -120,6 +127,7 @@ impl Page {
                  them, and starts them again if they stop. Only add programs you trust: they \
                  run as you."
             }
+            Self::Updates => "Keep Tasuki up to date with new releases from GitHub.",
         }
     }
 
@@ -134,6 +142,7 @@ impl Page {
             Self::Appearance => &["appearance", "task_panel", "clock"],
             Self::Startup => &[],
             Self::Extensions => &["extensions"],
+            Self::Updates => &["updates"],
         }
     }
 }
@@ -165,6 +174,8 @@ pub struct SettingsWindow {
     /// How each saved extension is doing (from the host).
     extension_statuses: Vec<String>,
     icon: Option<Arc<IconData>>,
+    /// The running version's release notes, parsed once.
+    release_notes: Vec<markdown::Block>,
 }
 
 impl SettingsWindow {
@@ -186,6 +197,9 @@ impl SettingsWindow {
             extension_args: Vec::new(),
             extension_statuses: Vec::new(),
             icon: theme::app_icon().map(Arc::new),
+            release_notes: updater::release_notes()
+                .map(markdown::parse)
+                .unwrap_or_default(),
         };
         window.reset(config);
         window
@@ -203,6 +217,10 @@ impl SettingsWindow {
         self.problems.clear();
         self.import_report.clear();
         self.save_error = None;
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
     }
 
     /// Opens the window (or brings it to the front).
@@ -231,6 +249,7 @@ impl SettingsWindow {
         ctx: &egui::Context,
         today: NaiveDate,
         extension_statuses: &[String],
+        updater: &Updater,
     ) -> Option<Config> {
         if !self.open {
             return None;
@@ -252,7 +271,7 @@ impl SettingsWindow {
         }
         let closed = ctx.show_viewport_immediate(id, builder, |ui, _class| {
             let close = ui.input(|input| input.viewport().close_requested());
-            self.contents(ui, today);
+            self.contents(ui, today, updater);
             close
         });
         if self.hwnd.is_none() {
@@ -303,7 +322,7 @@ impl SettingsWindow {
         self.save_error = result.err();
     }
 
-    fn contents(&mut self, ui: &mut egui::Ui, today: NaiveDate) {
+    fn contents(&mut self, ui: &mut egui::Ui, today: NaiveDate, updater: &Updater) {
         theme::settings_style(ui.style_mut());
         let before = self.draft.clone();
 
@@ -331,7 +350,7 @@ impl SettingsWindow {
                         .show(ui, |ui| {
                             // Follow the window's width, up to a readable maximum.
                             ui.set_width(ui.available_width().min(MAX_CONTENT_WIDTH));
-                            self.page_contents(ui, today);
+                            self.page_contents(ui, today, updater);
                         });
                 });
             });
@@ -386,7 +405,7 @@ impl SettingsWindow {
         });
     }
 
-    fn page_contents(&mut self, ui: &mut egui::Ui, today: NaiveDate) {
+    fn page_contents(&mut self, ui: &mut egui::Ui, today: NaiveDate, updater: &Updater) {
         ui.label(RichText::new(self.page.title()).heading().color(TEXT));
         ui.add_space(2.0);
         ui.label(hint(self.page.description()));
@@ -410,6 +429,7 @@ impl SettingsWindow {
             Page::Appearance => self.appearance_page(ui),
             Page::Startup => self.startup_page(ui),
             Page::Extensions => self.extensions_page(ui),
+            Page::Updates => self.updates_page(ui, updater),
         }
     }
 
@@ -682,6 +702,115 @@ impl SettingsWindow {
                     sound_file(ui, owner, "ended-sound", &mut config.sounds.session_ended);
                 });
             });
+        });
+    }
+
+    fn updates_page(&mut self, ui: &mut egui::Ui, updater: &Updater) {
+        let unsupported = updater::unsupported();
+        let settings = &mut self.draft.updates;
+        card(ui, |ui| {
+            ui.add_enabled_ui(unsupported.is_none(), |ui| {
+                toggle(ui, &mut settings.automatic, strong("Update automatically"));
+            });
+            ui.label(hint(
+                "Once a day, at a time picked for this computer, Tasuki looks for a new \
+                 release on GitHub. It downloads it, checks it was made by Tasuki's release \
+                 process, and restarts into it when you are not using the bar.",
+            ));
+            field(ui, "Channel", |ui| {
+                ComboBox::from_id_salt("update-channel")
+                    .selected_text(settings.channel.label())
+                    .show_ui(ui, |ui| {
+                        for channel in Channel::ALL {
+                            ui.selectable_value(&mut settings.channel, channel, channel.label());
+                        }
+                    });
+            });
+        });
+        ui.add_space(12.0);
+
+        let current = updater::current_version();
+        let status = updater.status();
+        card(ui, |ui| {
+            ui.label(strong(format!("Tasuki {current}")).color(TEXT));
+            if let Some(reason) = unsupported {
+                ui.label(hint(reason));
+            }
+            let (text, colour) = match &status {
+                Status::Idle => (
+                    match updater.last_check() {
+                        Some(at) => format!("Last checked {}.", at.format("%-d %B %Y, %H:%M")),
+                        None => "Not checked yet.".to_owned(),
+                    },
+                    DIM,
+                ),
+                Status::Checking => ("Checking for updates…".to_owned(), DIM),
+                Status::UpToDate => ("Tasuki is up to date.".to_owned(), TEXT),
+                Status::Available(update) => (
+                    format!("Tasuki {} is available.", update.release.version),
+                    TEXT,
+                ),
+                Status::Downloading {
+                    version,
+                    received,
+                    total,
+                } => {
+                    let percent = if *total > 0 {
+                        format!(" {}%", (*received as u64 * 100 / total).min(100))
+                    } else {
+                        String::new()
+                    };
+                    (format!("Downloading Tasuki {version}…{percent}"), DIM)
+                }
+                Status::Ready { version, now, .. } => (
+                    if *now {
+                        format!("Installing Tasuki {version} and restarting…")
+                    } else {
+                        format!(
+                            "Tasuki {version} is ready. It is installed the next time you \
+                             leave the bar alone for a minute."
+                        )
+                    },
+                    TEXT,
+                ),
+                Status::Failed(error) => (error.clone(), ATTENTION),
+            };
+            ui.label(RichText::new(text).color(colour));
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let busy = matches!(
+                    status,
+                    Status::Checking | Status::Downloading { .. } | Status::Ready { .. }
+                );
+                let can_check = crate::install::repository().is_some() && !busy;
+                if ui
+                    .add_enabled(can_check, egui::Button::new("Check now"))
+                    .clicked()
+                {
+                    updater.check_now();
+                }
+                if let Status::Available(update) = &status {
+                    if unsupported.is_none()
+                        && button(ui, icons::updates(), "Download and install").clicked()
+                    {
+                        updater.install();
+                    }
+                    if !update.release.page.is_empty() && ui.link("Release page").clicked() {
+                        crate::menu::shell_open(update.release.page.as_ref());
+                    }
+                }
+            });
+        });
+        ui.add_space(12.0);
+
+        card(ui, |ui| {
+            ui.label(strong(format!("What's new in {current}")).color(TEXT));
+            ui.add_space(6.0);
+            if self.release_notes.is_empty() {
+                ui.label(hint("There are no release notes for this version."));
+            } else {
+                markdown::show(ui, &self.release_notes);
+            }
         });
     }
 

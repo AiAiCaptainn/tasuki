@@ -1,0 +1,5 @@
+# Tasuki's release public key (plan.md 6.14): updates are installed only if
+# their Ed25519 signature checks out against the key on the line below.
+# Made with `cargo run -p tasuki --example release_key`; the private key is
+# kept as the GitHub secret TASUKI_SIGNING_KEY, never in the repository.
+d99492f208a38e273424b134b864ecfe03d11880c594ae4d1dbe97aaeb29d418

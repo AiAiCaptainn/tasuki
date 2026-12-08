@@ -10,8 +10,9 @@ The name comes from the cord tied across the shoulders to hold back kimono
 sleeves before work, and from the sash that runners pass along in an ekiden
 relay.
 
-> **Status:** early. There are no downloads yet; build it from source (see
-> [Building](#building)). It needs Windows 10 or 11.
+> **Status:** early. Download it from the [Releases page](../../releases/latest),
+> or build it from source (see [Building](#building)). It needs Windows 10
+> or 11.
 
 ![The left end of the bar: the task panel button, the current session, the current task and the time left](docs/screenshots/bar-left.png)
 
@@ -59,7 +60,11 @@ It can also:
 
 ## Getting started
 
-1. Start `tasuki.exe`. The bar appears at the top of your main monitor.
+1. Run `tasuki-<version>-setup.exe` from the Releases page and choose
+   **Install**. It installs for your account only (no administrator rights
+   needed) and starts Tasuki: the bar appears at the top of your main
+   monitor. (The zip on the same page holds the same program to run without
+   installing; that copy does not update itself.)
 2. Right-click the bar and choose **Settings**.
 3. On **Notes**, pick your notes folder. If it is an Obsidian vault, press
    **Import from Obsidian** to copy the folders, file name formats and
@@ -69,7 +74,8 @@ It can also:
 5. Add chores, sounds and the rest when you like. Changes apply as you make
    them.
 
-To quit, right-click the bar and choose **Quit Tasuki**.
+To quit, right-click the bar and choose **Quit Tasuki**. To uninstall, use
+Windows' **Settings > Apps**; your settings are kept.
 
 ![The settings window, open on the Sessions page](docs/screenshots/settings.png)
 
@@ -110,15 +116,31 @@ To write one, see
 Extensions can be written in any language; Rust ones can use the
 `tasuki-extension-api` crate for the message types.
 
+## Updates
+
+The installed Tasuki keeps itself up to date from this repository's
+releases. Once a day, at a time of day picked at random for your computer,
+it asks GitHub for the list of releases. When there is a newer stable one,
+it downloads it, checks its signature (only releases made by this
+repository's release workflow are accepted), and restarts into it once you
+have left the bar alone for a minute.
+
+The **Updates** page in the settings turns this off, checks now, and shows
+what is new in the version you are running.
+
 ## Your data
 
 - Settings are kept in `%APPDATA%\Tasuki\config.toml`, and chores you mark
   done by hand in `chores-done.toml` next to it. Start Tasuki with
   `--data-dir <folder>` to keep them somewhere else.
-- Your notes stay where they are. Tasuki only reads them, except to tick a
-  task you tick in the panel, and (when not using Obsidian) to create a
-  missing note you asked it to open.
-- Tasuki makes no network connections.
+- Your notes stay where they are. Tasuki only reads them, except to make the
+  changes you make in the task panel (ticking, adding, moving or deleting a
+  task), and (when not using Obsidian) to create a missing note you asked it
+  to open.
+- The only network connection Tasuki makes is to GitHub, to check for and
+  download updates (see [Updates](#updates)). It sends nothing about you:
+  the request names only "Tasuki" and its version. `updates.toml` in the
+  settings folder remembers when it last checked.
 
 ## Building
 
@@ -133,9 +155,17 @@ The program is `target\release\tasuki.exe`. Before committing, run
 The same checks run on GitHub for every push.
 
 To make a download, run `python scripts/package.py` (Python 3.10 or later).
-It builds the release and writes `dist\tasuki-<version>-windows-x64.zip`
-with the program, this README, the licence and `THIRD-PARTY-LICENSES.txt`,
-which carries the licence of every crate built into the program. After
+It builds the release and writes the setup program
+`dist\tasuki-<version>-setup.exe` and `dist\tasuki-<version>-windows-x64.zip`
+with the program, this README, the changelog, the licence and
+`THIRD-PARTY-LICENSES.txt`, which carries the licence of every crate built
+into the program.
+
+To publish a release, add its changes to [CHANGELOG.md](CHANGELOG.md) under
+`## Unreleased`, then run `python scripts/release.py <version>`, which sets
+the version, dates the changelog, commits and tags, and push the tag. GitHub
+then builds, signs and publishes the release with that part of the
+changelog as its notes. After
 changing `assets/tasuki.svg`, run `cargo run --example make_icon` to remake
 the icon embedded in `tasuki.exe`.
 

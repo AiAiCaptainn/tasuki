@@ -197,6 +197,19 @@ towards 0.2.0 (human, 2026-12-08); user-facing changes go in
       subtasks; right-click > Delete. Undo for deletes and moves, and a
       yellow message when an edit is refused.
 - [ ] Choose a custom font in the settings.
-- [ ] An installer and auto-updater (v0.1.0 shipped as a zip).
-- [ ] README: replace "There are no downloads yet" with a link to the
-      Releases page (v0.1.0 is published there).
+- [ ] An installer and auto-updater (v0.1.0 shipped as a zip): see
+      phase 10.
+- [x] README: replace "There are no downloads yet" with a link to the
+      Releases page (done with phase 10).
+
+## Phase 10: installing and updating (plan.md 6.14)
+
+- [x] Core: versions, release list, channel choice, check schedule,
+      changelog sections; `[updates]` settings.
+- [x] Install, uninstall and the Add/Remove Programs entry; install window.
+- [x] WinHTTP download, signature check, switching and restarting.
+- [x] Settings: Updates page with release notes drawn from Markdown.
+- [x] Release script, release workflow, packaging of the setup exe.
+- [ ] The human: make the signing key and its GitHub secret.
+- [ ] Tested by the human: install, uninstall, an update from one release
+      to the next.

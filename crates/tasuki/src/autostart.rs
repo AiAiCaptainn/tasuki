@@ -36,6 +36,14 @@ impl Autostart {
         Self { command }
     }
 
+    /// The entry for another program file with the default data folder:
+    /// the installer registers the installed copy, not itself.
+    pub fn for_exe(exe: &Path) -> Self {
+        Self {
+            command: Ok(command_line(exe, None)),
+        }
+    }
+
     /// The command this copy would register.
     pub fn command(&self) -> Result<&str, &str> {
         self.command.as_deref().map_err(String::as_str)

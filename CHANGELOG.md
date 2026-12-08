@@ -23,6 +23,15 @@ Notable changes to Tasuki, newest first. The format follows
 - If a note changed since the panel showed it (for example, you were
   editing it in Obsidian), Tasuki writes nothing and says so in the panel
   instead of failing silently.
+- An installer: `tasuki-<version>-setup.exe` installs Tasuki for your
+  account (no administrator rights needed), with a Start menu shortcut, and
+  it can be uninstalled from Windows' Settings > Apps.
+- Automatic updates. The installed Tasuki checks GitHub once a day, at a
+  time picked at random for your computer, and installs new stable releases
+  when you are not using the bar. Updates are signed, and Tasuki refuses any
+  that are not.
+- An **Updates** page in the settings: turn automatic updates off, check
+  now, and read what is new in the version you are running.
 
 ## 0.1.0 (2026-12-07)
 

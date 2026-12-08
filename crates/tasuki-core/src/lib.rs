@@ -23,3 +23,5 @@ pub mod task_panel;
 pub mod tasks;
 pub mod templates;
 pub mod time_of_day;
+pub mod updates;
+pub mod version;

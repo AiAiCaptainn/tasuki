@@ -67,6 +67,9 @@ loaded at run time), `windows` 0.101.0, `raw-window-handle` 0.6,
 crates) is MIT, Apache-2.0, BSD, ISC, Zlib or Unicode-3.0; `self_cell` is
 "Apache-2.0 OR GPL-2.0" and is used under Apache-2.0.
 
+Added (2026-12-08, human): `pulldown-cmark` (Markdown release notes) and
+`ed25519-dalek` (update signatures).
+
 | Crate | Purpose | Licence |
 | --- | --- | --- |
 | `windows` | Win32: `SHAppBarMessage`, monitors, DPI, DWM, registry, audio endpoints | MIT OR Apache-2.0 |
@@ -421,6 +424,77 @@ those features (phases 7 and 8).
   another copy. A non-default data folder is passed with `--data-dir`.
 - Single instance: a second launch exits.
 
+### 6.14 Installation and updates (human, 2026-12-08)
+
+**Installing.** Tasuki installs itself; no installer toolkit. The release's
+`tasuki-<version>-setup.exe` is `tasuki.exe` under another name. Started as
+`*setup.exe` (or with `--install`), it shows an install window instead of
+the bar:
+
+- Per user, no administrator prompt: `%LOCALAPPDATA%\Programs\Tasuki\`
+  gets `tasuki.exe`, `LICENSE` and `THIRD-PARTY-LICENSES.txt` (the notices
+  are built into the exe by `package.py`). Settings stay in
+  `%APPDATA%\Tasuki` (section 7).
+- A Start menu shortcut, and an entry in Add/Remove Programs (HKCU
+  `...\Uninstall\Tasuki`: name, version, icon, size, location, uninstall
+  commands; no modify or repair).
+- Options: Start with Windows (on by default; re-points an entry left by a
+  zip copy), and start Tasuki when done.
+- A Tasuki already running from the install folder is asked to close (its
+  bar window gets WM_CLOSE, so the AppBar is released) before the exe is
+  replaced.
+- Each start of the installed copy brings its Add/Remove Programs entry up
+  to date, so an update needs no installer run.
+
+**Uninstalling** (`tasuki.exe --uninstall`, from Add/Remove Programs): asks
+first (`--quiet` does not), closes Tasuki, removes the shortcut, the
+uninstall entry and a startup entry pointing into the install folder, then
+the folder (a hidden `cmd` deletes it once the uninstaller has exited,
+since a running exe cannot delete itself). Settings are kept.
+
+**Channels.** `[updates] channel`, only `stable` for now: the newest
+published GitHub release that is not a draft or pre-release. A later
+`beta` would also take pre-releases (tags such as `v0.3.0-beta.1`).
+Versions compare as Semantic Versioning.
+
+**Checking.** Only a release build of the installed copy updates itself,
+and only if it was built with a repository (`TASUKI_REPOSITORY`, set from
+`github.repository` by the release workflow; the source names no account).
+With `[updates] automatic = true` (default), it checks once a day at a time
+of day picked at random once per installation (`updates.toml` in the data
+folder, with the last check). A computer that was off at that time checks
+after a random 1 to 60 minutes once Tasuki runs. Requests go through
+WinHTTP (system proxy and certificates, no new dependency) to the GitHub
+releases API, unauthenticated, with a `Tasuki/<version>` user agent.
+
+**Downloading.** The release's `tasuki-<version>-setup.exe` and its
+`.sig` go to the data folder's `updates\`. The signature is Ed25519 over
+the exe, made in the release workflow with a private key kept as a GitHub
+secret (`TASUKI_SIGNING_KEY`); the public key is `assets/release-key.pub`.
+A missing, wrong or unverifiable signature means no update.
+
+**Switching.** Once downloaded, Tasuki renames its running exe to
+`tasuki.old.exe`, puts the new one in its place and restarts when idle:
+the task panel and settings closed and the pointer away from the bar for a
+minute. The new process (started with `--after <pid>`) waits for the old
+one to exit before docking; the old exe is deleted on the next start.
+A failure puts the old exe back.
+
+**Settings, Updates page:** automatic updates on/off, the channel (Stable
+only for now), the last check and its result, **Check now**, and when one is
+found **Download and install** (restarts at once: the user asked). Below,
+the release notes of the running version: its `CHANGELOG.md` section, built
+into the exe and drawn from Markdown (`pulldown-cmark`, our own renderer
+in the settings theme).
+
+**Releasing.** `python scripts/release.py <version>` (from a clean `main`):
+sets the version, turns `## Unreleased` into `## <version> (<date>)` in
+`CHANGELOG.md`, commits and tags `v<version>`. The human pushes the tag;
+`.github/workflows/release.yml` then checks, builds (`package.py`: the zip,
+the setup exe, its signature, the release notes), and publishes a GitHub
+release with that changelog section as its text (a pre-release if the
+version has a `-` suffix).
+
 ### 6.13 Icons
 
 Tabler Icons 3.55.0 (MIT, Paweł Kuna), outline style, copied as SVG from
@@ -434,6 +508,8 @@ The source SVGs start with a metadata comment and draw with
 - `config.toml` and `chores-done.toml` (manual chore history) in
   `%APPDATA%\Tasuki\`. Chore history is keyed by chore name, so renaming a
   chore in settings must carry its history over to the new name.
+- `updates.toml` (the updater's time of day and last check) and
+  `updates\` (a downloaded update until it is installed), see 6.14.
 - `--data-dir <path>` overrides it. During development, agents always run
   with `--data-dir dev-data` (git-ignored) and the dummy vault.
 - Invalid values are reported in the UI and their defaults used; the app

@@ -1,0 +1,54 @@
+# Publishes a release when a version tag is pushed (plan.md 6.14). The tag
+# comes from scripts/release.py, which also writes the version's section of
+# CHANGELOG.md; that section becomes the release's text.
+#
+# Needs the repository secret TASUKI_SIGNING_KEY (made with
+# `cargo run -p tasuki --example release_key`): installed copies only update
+# to releases signed with it.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+# Creating a release needs write access to the repository's contents.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v6
+
+      # The same toolchain as the CI workflow.
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.99 --profile minimal --component rustfmt,clippy
+          rustup default 1.99
+
+      - name: Format, lint and test
+        run: scripts\check.cmd
+
+      - name: Build, sign and package
+        env:
+          TAG: ${{ github.ref_name }}
+          # Built in as where updates come from.
+          TASUKI_REPOSITORY: ${{ github.repository }}
+          TASUKI_SIGNING_KEY: ${{ secrets.TASUKI_SIGNING_KEY }}
+        run: python scripts/package.py --release "$env:TAG"
+
+      - name: Publish the release
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $flags = @()
+          # 0.3.0-beta.1 and the like are pre-releases: Stable ignores them.
+          if ($version.Contains('-')) { $flags += '--prerelease' }
+          $files = Get-ChildItem dist -File | Where-Object Name -ne 'release-notes.md' |
+            ForEach-Object FullName
+          gh release create $env:TAG --verify-tag --title "Tasuki $version" `
+            --notes-file dist/release-notes.md @flags @files

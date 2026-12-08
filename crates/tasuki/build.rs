@@ -25,6 +25,9 @@ fn main() {
     let icon_path = manifest.join("../../assets/tasuki.ico");
     println!("cargo:rerun-if-changed={}", icon_path.display());
     println!("cargo:rerun-if-changed=build.rs");
+    embed_notices();
+    // Built into install.rs's release information (plan.md 6.14).
+    println!("cargo:rerun-if-env-changed=TASUKI_REPOSITORY");
 
     // Only the MSVC linker takes a .res file directly.
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
@@ -58,6 +61,33 @@ fn main() {
         fail(&format!("could not write {}: {error}", out.display()));
     }
     println!("cargo:rustc-link-arg-bins={}", out.display());
+}
+
+/// The third-party licences the installer puts next to the program: the
+/// file `scripts/package.py` makes (named by `TASUKI_NOTICES`), or a note
+/// in builds made without it.
+fn embed_notices() {
+    println!("cargo:rerun-if-env-changed=TASUKI_NOTICES");
+    let text = match env::var_os("TASUKI_NOTICES") {
+        Some(path) => {
+            println!("cargo:rerun-if-changed={}", PathBuf::from(&path).display());
+            match fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(error) => fail(&format!(
+                    "could not read TASUKI_NOTICES ({}): {error}",
+                    PathBuf::from(path).display()
+                )),
+            }
+        }
+        None => "This is a development build. Release builds list the licences of \
+                 the third-party work they include here.\n"
+            .to_owned(),
+    };
+    let out =
+        PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default()).join("THIRD-PARTY-LICENSES.txt");
+    if let Err(error) = fs::write(&out, text) {
+        fail(&format!("could not write {}: {error}", out.display()));
+    }
 }
 
 fn fail(message: &str) -> ! {

@@ -1,16 +1,31 @@
-"""Builds a release of Tasuki and packs it into a zip for download.
+"""Builds a release of Tasuki and packs it for download (plan.md 6.14).
 
-Usage:  python scripts/package.py
+Usage:  python scripts/package.py [--release <tag>]
 
-Writes dist/tasuki-<version>-windows-x64.zip containing:
+Writes into dist/:
 
-- tasuki.exe, built with `cargo build --release --locked` into
-  target/package, with the build machine's folders taken out of it (see
-  release_build);
-- README.md and LICENSE;
-- THIRD-PARTY-LICENSES.txt: the Tabler Icons licence and the licence of
-  every crate compiled into tasuki.exe, read from the crates' own sources in
-  Cargo's registry.
+- tasuki-<version>-setup.exe: tasuki.exe, built with
+  `cargo build --release --locked` into target/package with the build
+  machine's folders taken out of it (see release_build). Named *setup.exe
+  it shows the install window; installed, it is the program.
+- tasuki-<version>-setup.exe.sig: its Ed25519 signature, if the
+  environment has TASUKI_SIGNING_KEY. Installed copies update only to
+  signed releases.
+- tasuki-<version>-windows-x64.zip: the same program to run without
+  installing, with README.md, LICENSE, CHANGELOG.md and
+  THIRD-PARTY-LICENSES.txt.
+- release-notes.md: the version's section of CHANGELOG.md, for the GitHub
+  release.
+
+THIRD-PARTY-LICENSES.txt (the Tabler Icons licence and the licence of every
+crate compiled into tasuki.exe, read from the crates' own sources in Cargo's
+registry) is also built into the program, which installs it next to itself.
+
+TASUKI_REPOSITORY (owner/name, set by the release workflow) is built in as
+where updates come from; without it the program does not update itself.
+
+--release <tag> is for the release workflow: the tag must be v<version>,
+and the release notes and the signature must be there.
 
 It stops if a crate has a licence that does not fit an MIT program (AGENTS.md
 section 8). Some crates (egui, AccessKit and others) publish no licence file;
@@ -41,7 +56,7 @@ ALLOWED = {
 }
 
 
-def release_build() -> Path:
+def release_build(notices: Path) -> Path:
     """Builds tasuki.exe for release and returns its path.
 
     Rust records source paths for panic messages, and the linker records
@@ -58,7 +73,8 @@ def release_build() -> Path:
     ]
     target_dir = ROOT / "target/package"
     # The encoded form keeps paths with spaces in one piece.
-    env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
+    env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags),
+               TASUKI_NOTICES=str(notices))
     subprocess.run(["cargo", "build", "--release", "--locked", "-p", "tasuki",
                     "--target-dir", str(target_dir)], cwd=ROOT, check=True, env=env)
 
@@ -166,27 +182,89 @@ def third_party_notices(packages: list[dict]) -> str:
     return "\n".join(parts) + "\n"
 
 
+def release_notes(changelog: str, version: str) -> str | None:
+    """The text under `## <version> (...)` or `## Unreleased (<version>)` in
+    CHANGELOG.md, as tasuki-core's updates::release_notes finds it."""
+    lines = changelog.splitlines()
+    for index, line in enumerate(lines):
+        if not line.startswith("## "):
+            continue
+        heading = line[3:].strip()
+        first = heading.split()[0] if heading.split() else ""
+        named = re.search(r"\(([^)]*)\)", heading) if first.lower() == "unreleased" else None
+        if first.lstrip("vV") == version or (named and named.group(1).strip() == version):
+            body = []
+            for following in lines[index + 1:]:
+                if following.startswith("## "):
+                    break
+                body.append(following)
+            return "\n".join(body).strip() or None
+    return None
+
+
+def sign(setup: Path) -> Path | None:
+    """Signs the setup program with TASUKI_SIGNING_KEY, if it is set."""
+    if not os.environ.get("TASUKI_SIGNING_KEY"):
+        return None
+    subprocess.run(["cargo", "run", "--locked", "--quiet", "-p", "tasuki", "--example",
+                    "sign_release", "--", str(setup)], cwd=ROOT, check=True)
+    return setup.with_name(setup.name + ".sig")
+
+
 def main() -> None:
-    print("==> cargo build --release")
-    exe = release_build()
+    tag = None
+    if len(sys.argv) == 3 and sys.argv[1] == "--release":
+        tag = sys.argv[2]
+    elif len(sys.argv) != 1:
+        sys.exit(__doc__)
+
     metadata = json.loads(run("cargo", "metadata", "--format-version", "1", "--locked",
                               "--filter-platform", TARGET))
     version = next(package["version"] for package in metadata["packages"]
                    if package["name"] == "tasuki" and package["source"] is None)
+    if tag is not None and tag != f"v{version}":
+        sys.exit(f"Cannot release: the tag {tag} does not match the version {version}")
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = release_notes(changelog, version)
+    if notes is None and tag is not None:
+        sys.exit(f"Cannot release: CHANGELOG.md has no section for {version}")
+    if not os.environ.get("TASUKI_REPOSITORY"):
+        print("note: TASUKI_REPOSITORY is not set, so this build will not update itself")
+
     packages = bundled_packages(metadata)
     notices = third_party_notices(packages)
+    notices_file = ROOT / "target/package/THIRD-PARTY-LICENSES.txt"
+    notices_file.parent.mkdir(parents=True, exist_ok=True)
+    notices_file.write_text(notices, encoding="utf-8")
+
+    print("==> cargo build --release")
+    exe = release_build(notices_file)
 
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
+    setup = dist / f"tasuki-{version}-setup.exe"
+    setup.write_bytes(exe.read_bytes())
+    signature = sign(setup)
+    if signature is None:
+        if tag is not None:
+            sys.exit("Cannot release: TASUKI_SIGNING_KEY is not set, so installed copies "
+                     "would refuse the update")
+        print("note: TASUKI_SIGNING_KEY is not set, so the setup program is not signed")
+
     name = f"tasuki-{version}-windows-x64"
     archive = dist / f"{name}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zip:
         zip.write(exe, f"{name}/tasuki.exe")
         zip.write(ROOT / "README.md", f"{name}/README.md")
         zip.write(ROOT / "LICENSE", f"{name}/LICENSE")
+        zip.write(ROOT / "CHANGELOG.md", f"{name}/CHANGELOG.md")
         zip.writestr(f"{name}/THIRD-PARTY-LICENSES.txt", notices)
-    print(f"==> {archive.relative_to(ROOT)} ({len(packages)} crates, "
-          f"{archive.stat().st_size // 1024} KiB)")
+    (dist / "release-notes.md").write_text(
+        (notes or "No release notes.") + "\n", encoding="utf-8")
+    for path in [setup, signature, archive]:
+        if path is not None:
+            print(f"==> {path.relative_to(ROOT)} ({path.stat().st_size // 1024} KiB)")
+    print(f"==> {len(packages)} crates, notes {'found' if notes else 'missing'}")
 
 
 if __name__ == "__main__":

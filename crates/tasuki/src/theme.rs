@@ -456,6 +456,7 @@ pub mod icons {
         add => "plus.svg",
         saved => "check.svg",
         attention => "alert-triangle.svg",
+        updates => "refresh.svg",
     }
 }
 

@@ -14,6 +14,11 @@ Usage: tasuki [--data-dir <folder>]
   --data-dir <folder>  Keep settings and logs in <folder> instead of
                        %APPDATA%\\Tasuki. Developers use a git-ignored
                        folder in the repository (AGENTS.md section 2).
+  --install            Show the install window (also when the program's
+                       name ends in \"setup\"); with --quiet, install
+                       without asking.
+  --uninstall          Uninstall Tasuki (settings are kept); with --quiet,
+                       without asking.
   --version            Print the version and exit.
   --help               Print this help and exit.";
 
@@ -23,6 +28,17 @@ pub struct Args {
     pub data_dir: Option<PathBuf>,
     pub version: bool,
     pub help: bool,
+    pub install: bool,
+    pub uninstall: bool,
+    pub quiet: bool,
+    /// Wait for this process to exit first: the Tasuki an update replaces.
+    pub after: Option<u32>,
+}
+
+/// Whether this program file is a setup program (`tasuki-0.2.0-setup.exe`).
+pub fn named_setup(exe: &Path) -> bool {
+    exe.file_stem()
+        .is_some_and(|stem| stem.to_string_lossy().to_lowercase().ends_with("setup"))
 }
 
 /// Parses the command line (without the program name).
@@ -39,6 +55,17 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Args, Stri
                     let value = args.next().ok_or("--data-dir needs a folder")?;
                     parsed.data_dir = Some(PathBuf::from(value));
                 }
+                "--after" => {
+                    let value = args.next().ok_or("--after needs a process id")?;
+                    let pid = value
+                        .to_str()
+                        .and_then(|text| text.parse().ok())
+                        .ok_or("--after needs a process id")?;
+                    parsed.after = Some(pid);
+                }
+                "--install" => parsed.install = true,
+                "--uninstall" => parsed.uninstall = true,
+                "--quiet" => parsed.quiet = true,
                 "--version" | "-V" => parsed.version = true,
                 "--help" | "-h" => parsed.help = true,
                 other => return Err(format!("unknown argument \"{other}\"")),
@@ -182,7 +209,19 @@ mod tests {
         assert!(args(&["--version"]).unwrap().version);
         assert!(args(&["-h"]).unwrap().help);
         assert!(args(&["--data-dir"]).is_err());
+        let update = args(&["--data-dir", "d", "--after", "42"]).unwrap();
+        assert_eq!(update.after, Some(42));
+        assert!(args(&["--after", "me"]).is_err());
+        let quiet = args(&["--uninstall", "--quiet"]).unwrap();
+        assert!(quiet.uninstall && quiet.quiet && !quiet.install);
         assert!(args(&["--colour"]).is_err());
+    }
+
+    #[test]
+    fn setup_programs_are_known_by_name() {
+        assert!(named_setup(Path::new(r"C:\D\tasuki-0.2.0-setup.exe")));
+        assert!(named_setup(Path::new("TASUKI-SETUP.EXE")));
+        assert!(!named_setup(Path::new(r"C:\P\Tasuki\tasuki.exe")));
     }
 
     #[test]

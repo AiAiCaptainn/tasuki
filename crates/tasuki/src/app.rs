@@ -6,6 +6,7 @@ use crate::history_file::HistoryFile;
 use crate::notes_watch::{NotesWatch, Snapshot};
 use crate::panel::TaskPanel;
 use crate::settings_window::SettingsWindow;
+use crate::updater::{self, Updater};
 use crate::{appbar, backdrop, bar, menu, note_open, settings_file::SettingsFile, task_write};
 use eframe::egui;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -24,6 +25,9 @@ const MENU_QUIT: u32 = 3;
 const MENU_NOTES: u32 = 100;
 const MENU_CHORE_DONE: u32 = 200;
 const MENU_CHORE_UNDO: u32 = 201;
+/// An automatic update waits until the pointer has been away from the bar
+/// this long (and the panel and settings are closed).
+const IDLE_BEFORE_UPDATE: Duration = Duration::from_secs(60);
 
 pub struct TasukiApp {
     config: Config,
@@ -45,6 +49,9 @@ pub struct TasukiApp {
     /// The session the day was in last frame (`None` before the first).
     last_slot: Option<SessionSlot>,
     extensions: ExtensionHost,
+    updater: Updater,
+    /// When the pointer was last over the bar.
+    last_pointer: Instant,
 }
 
 impl TasukiApp {
@@ -74,6 +81,8 @@ impl TasukiApp {
             ),
             last_slot: None,
             extensions: ExtensionHost::new(ctx.clone(), &config.extensions),
+            updater: Updater::start(ctx.clone(), data_dir, config.updates),
+            last_pointer: Instant::now(),
             config,
             issues,
             settings,
@@ -105,6 +114,9 @@ impl TasukiApp {
         if config.extensions != self.config.extensions {
             self.extensions.set_config(&config.extensions);
         }
+        if config.updates != self.config.updates {
+            self.updater.set_settings(config.updates);
+        }
         if config.task_panel.width != self.config.task_panel.width {
             self.panel.set_width(config.task_panel.width);
         }
@@ -117,6 +129,26 @@ impl TasukiApp {
     fn show_written(&self, change: &task_write::Change) {
         for note in &change.notes {
             self.notes.note_written(&note.path, note.after.clone());
+        }
+    }
+
+    /// Switches to a downloaded update: at once if the user asked for it,
+    /// otherwise when nobody is using the bar (plan.md 6.14).
+    fn switch_to_update(&mut self, ctx: &egui::Context) {
+        let Some((exe, now)) = self.updater.ready() else {
+            return;
+        };
+        let idle = !self.panel.is_open()
+            && !self.settings_window.is_open()
+            && self.last_pointer.elapsed() >= IDLE_BEFORE_UPDATE;
+        if !now && !idle {
+            // Look again when the pointer has been away long enough.
+            ctx.request_repaint_after(Duration::from_secs(5));
+            return;
+        }
+        match updater::switch_to(&exe) {
+            Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Err(error) => self.updater.switch_failed(error),
         }
     }
 
@@ -258,6 +290,10 @@ impl eframe::App for TasukiApp {
             self.last_viewport = viewport;
         }
         self.extensions.update();
+        if ctx.input(|input| input.pointer.has_pointer()) {
+            self.last_pointer = Instant::now();
+        }
+        self.switch_to_update(ctx);
         if let Some((config, issues)) = self.settings.reload_if_changed() {
             self.apply(config, issues);
         }
@@ -329,7 +365,10 @@ impl eframe::App for TasukiApp {
         }
 
         let statuses = self.extensions.statuses();
-        if let Some(config) = self.settings_window.show(ui.ctx(), today, &statuses) {
+        if let Some(config) = self
+            .settings_window
+            .show(ui.ctx(), today, &statuses, &self.updater)
+        {
             let result = self.settings.save(&config);
             let saved = result.is_ok();
             self.settings_window.save_result(result);

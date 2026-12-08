@@ -26,5 +26,6 @@ Icons used:
 - `plus`
 - `power`
 - `puzzle`
+- `refresh`
 - `trash`
 - `volume`

@@ -239,11 +239,14 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: impl Into<RichText>) -> R
 /// A task with its checkbox, or a dash for a task Tasuki cannot tick.
 /// The text wraps under itself, not under the box, and the whole row is
 /// clickable. Returns the row's response; `checked` flips when clicked.
+/// A `draggable` row also senses dragging and right-clicks, which the
+/// caller handles.
 pub fn task_row(
     ui: &mut egui::Ui,
     checked: Option<&mut bool>,
     text: &str,
     colour: Color32,
+    draggable: bool,
 ) -> Response {
     let line_height = ui.text_style_height(&TextStyle::Body);
     let box_size = (line_height * 0.8).round();
@@ -257,7 +260,9 @@ pub fn task_row(
         TextStyle::Body,
     );
     let height = galley.size().y.max(box_size) + 2.0 * padding;
-    let sense = if checked.is_some() {
+    let sense = if draggable {
+        Sense::click_and_drag()
+    } else if checked.is_some() {
         Sense::click()
     } else {
         Sense::hover()
@@ -335,7 +340,8 @@ fn paint_check_box(
     }
 }
 
-const CHECK_BORDER: Color32 = Color32::from_rgb(0x6B, 0x74, 0x88);
+/// The border of an empty checkbox.
+pub const CHECK_BORDER: Color32 = Color32::from_rgb(0x6B, 0x74, 0x88);
 
 /// The fill of an ordinary [`pill`] on the bar.
 pub const PILL: Color32 = Color32::from_rgba_premultiplied(16, 16, 16, 16);

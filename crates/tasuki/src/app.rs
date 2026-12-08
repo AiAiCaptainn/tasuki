@@ -112,6 +112,14 @@ impl TasukiApp {
         self.issues = issues;
     }
 
+    /// Shows notes Tasuki just wrote without waiting for them to be read
+    /// again.
+    fn show_written(&self, change: &task_write::Change) {
+        for note in &change.notes {
+            self.notes.note_written(&note.path, note.after.clone());
+        }
+    }
+
     /// Plays a sound when the session changes (never on start-up).
     fn play_session_sound(&mut self, time: chrono::NaiveTime) {
         let slot = sounds::slot(&self.config.sessions, time);
@@ -286,9 +294,30 @@ impl eframe::App for TasukiApp {
         }
 
         let panel = self.panel.show(ui.ctx(), &self.config, &snapshot);
-        if let Some((path, line, raw, done)) = panel.toggle {
-            if let Err(error) = task_write::set_done(&path, line, &raw, done) {
-                tracing::warn!("could not update a task in {}: {error}", path.display());
+        if let Some(edit) = panel.edit {
+            match task_write::apply(&edit) {
+                Ok(change) => {
+                    self.show_written(&change);
+                    self.panel.edited(&edit, change);
+                }
+                Err(failure) => {
+                    tracing::warn!("could not change a task: {failure}");
+                    self.panel.refused(&failure);
+                }
+            }
+            // After a refused change too: the note changed, so show it as it is.
+            self.notes.refresh_now();
+        }
+        if let Some(change) = panel.undo {
+            match task_write::undo(&change) {
+                Ok(undone) => {
+                    self.show_written(&undone);
+                    self.panel.undone();
+                }
+                Err(failure) => {
+                    tracing::warn!("could not undo a task change: {failure}");
+                    self.panel.refused(&failure);
+                }
             }
             self.notes.refresh_now();
         }

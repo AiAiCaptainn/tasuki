@@ -25,6 +25,10 @@ environment and the original that are useful but are not design decisions
 - Stop it gracefully with `taskkill //PID <pid>` from Git Bash (no `/F`):
   that sends WM_CLOSE, so the AppBar is removed. Never kill it with `/F`,
   which leaves the reserved space behind until Explorer restarts.
+- `taskkill` without `/F` did nothing on 2026-12-08 while the task panel
+  was open (probably the panel's window got WM_CLOSE, which egui's
+  immediate viewport ignores). Then ask the human to quit from the bar's
+  right-click menu instead.
 - The log is `dev-data/tasuki.log` (debug level in debug builds).
 - On 2026-12-07 the human's desktop already had a 50 px AppBar at the top
   (probably the original bar); Tasuki stacked below it at 125% scaling.

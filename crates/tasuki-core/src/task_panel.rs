@@ -87,10 +87,89 @@ pub fn listed_tasks(tasks: &[Task], hide_done: bool) -> Vec<Listed<'_>> {
     listed
 }
 
+/// A row of the panel as dragging sees it: its nesting depth, and whether it
+/// is folded (its subtasks hidden).
+pub type RowShape = (usize, bool);
+
+/// The nesting depths a dragged task may take when dropped into `slot`, the
+/// gap before `rows[slot]` (`rows` without the dragged task and its
+/// subtree). At most one level below the row above (none under a folded
+/// row, whose subtasks are out of sight), and no shallower than the row
+/// below, which would otherwise end up nested under the dropped task.
+pub fn drop_depths(rows: &[RowShape], slot: usize) -> (usize, usize) {
+    let slot = slot.min(rows.len());
+    let above = slot.checked_sub(1).map(|i| rows[i]);
+    let max = above.map_or(0, |(depth, folded)| depth + usize::from(!folded));
+    let min = rows.get(slot).map_or(0, |&(depth, _)| depth).min(max);
+    (min, max)
+}
+
+/// Where a dropped task goes, by index into the rows given to [`drop_at`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropAt {
+    /// The list is empty: after everything in the note.
+    End,
+    Before(usize),
+    /// The first subtask of that row.
+    FirstChildOf(usize),
+    /// Just after that row and its subtree.
+    After(usize),
+}
+
+/// Turns a drop into `slot` at nesting `depth` (clamped by [`drop_depths`])
+/// into a place relative to a row.
+pub fn drop_at(rows: &[RowShape], slot: usize, depth: usize) -> DropAt {
+    let slot = slot.min(rows.len());
+    let (min, max) = drop_depths(rows, slot);
+    let depth = depth.clamp(min, max);
+    let Some(above) = slot.checked_sub(1) else {
+        return if rows.is_empty() {
+            DropAt::End
+        } else {
+            DropAt::Before(0)
+        };
+    };
+    if depth > rows[above].0 {
+        return DropAt::FirstChildOf(above);
+    }
+    // Depth only grows a level at a time going down, so going up the first
+    // row this shallow is the one to follow.
+    let sibling = (0..=above).rev().find(|&i| rows[i].0 <= depth).unwrap_or(0);
+    DropAt::After(sibling)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::tasks::parse_tasks;
+
+    // A, A1, A1a, B (folded), C
+    const ROWS: [RowShape; 5] = [(0, false), (1, false), (2, false), (0, true), (0, false)];
+
+    #[test]
+    fn drop_depths_follow_the_rows_around_the_gap() {
+        assert_eq!(drop_depths(&ROWS, 0), (0, 0));
+        assert_eq!(drop_depths(&ROWS, 1), (1, 1));
+        assert_eq!(drop_depths(&ROWS, 3), (0, 3));
+        // Under a folded row: not inside it.
+        assert_eq!(drop_depths(&ROWS, 4), (0, 0));
+        assert_eq!(drop_depths(&ROWS, 5), (0, 1));
+        assert_eq!(drop_depths(&[], 0), (0, 0));
+    }
+
+    #[test]
+    fn drops_become_places_next_to_rows() {
+        assert_eq!(drop_at(&ROWS, 0, 3), DropAt::Before(0));
+        assert_eq!(drop_at(&ROWS, 1, 0), DropAt::FirstChildOf(0));
+        assert_eq!(drop_at(&ROWS, 3, 3), DropAt::FirstChildOf(2));
+        assert_eq!(drop_at(&ROWS, 3, 2), DropAt::After(2));
+        assert_eq!(drop_at(&ROWS, 3, 1), DropAt::After(1));
+        assert_eq!(drop_at(&ROWS, 3, 0), DropAt::After(0));
+        assert_eq!(drop_at(&ROWS, 4, 1), DropAt::After(3));
+        assert_eq!(drop_at(&ROWS, 5, 1), DropAt::FirstChildOf(4));
+        assert_eq!(drop_at(&ROWS, 9, 0), DropAt::After(4));
+        assert_eq!(drop_at(&[], 0, 2), DropAt::End);
+    }
 
     fn summary(note: &str, hide_done: bool) -> Vec<(usize, String)> {
         let tasks = parse_tasks(note);

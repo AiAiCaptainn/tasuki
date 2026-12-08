@@ -116,7 +116,20 @@ fn fence_marker(trimmed: &str) -> Option<(char, usize)> {
     (len >= 3).then_some((c, len))
 }
 
-fn indent_width(line: &str) -> usize {
+/// The note's non-blank lines outside front matter, for
+/// [`crate::task_edit`]: line number, indentation width, and whether it is a
+/// task.
+pub(crate) fn lines_for_edit(content: &str) -> Vec<(usize, usize, bool)> {
+    lines(content)
+        .into_iter()
+        .map(|line| {
+            let task = matches!(line.kind, LineKind::Task { .. });
+            (line.number, line.indent, task)
+        })
+        .collect()
+}
+
+pub(crate) fn indent_width(line: &str) -> usize {
     line.chars()
         .take_while(|c| c.is_whitespace())
         .map(|c| if c == '\t' { 4 } else { 1 })

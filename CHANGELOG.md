@@ -1,0 +1,29 @@
+# Changelog
+
+Notable changes to Tasuki, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## Unreleased (0.2.0)
+
+### Added
+
+- Task panel editing. Every change is written back to the note:
+  - Click a section's heading (Today, This week, This month, This year) to
+    open its note, as the bar's notes menu does.
+  - Add a task to any section with the **+** beside its heading. Enter adds
+    it and opens a box for the next one; Escape cancels.
+  - Right-click a task to add a subtask or delete it (with its subtasks).
+  - Drag a task to move it, with its subtasks, within a section or to
+    another section's note. The other tasks make room as you drag; move
+    sideways to nest it under the task above or bring it out a level.
+  - Fold tasks that have subtasks.
+  - Undo a delete or move from the message at the bottom of the panel, or
+    with Ctrl+Z, for a few seconds afterwards.
+- If a note changed since the panel showed it (for example, you were
+  editing it in Obsidian), Tasuki writes nothing and says so in the panel
+  instead of failing silently.
+
+## 0.1.0 (2026-12-07)
+
+First release.

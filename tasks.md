@@ -186,10 +186,16 @@ Tasuki).
 
 ## Wishlist for v1 (the human, 2026-12-07)
 
-Not started; to be planned in plan.md when work resumes.
+To be planned in plan.md as each is started. Work since 0.1.0 counts
+towards 0.2.0 (human, 2026-12-08); user-facing changes go in
+[CHANGELOG.md](CHANGELOG.md) as they are made.
 
-- [ ] Add tasks from the task panel, written back to the note.
-- [ ] Rearrange tasks from the task panel, written back to the note.
+- [x] Task panel editing (plan.md 6.8), built and tested by the human
+      2026-12-08: headings open their note; add a task per
+      section and a subtask from the right-click menu; drag to rearrange,
+      nest or move between notes (card with animated gap); fold tasks with
+      subtasks; right-click > Delete. Undo for deletes and moves, and a
+      yellow message when an edit is refused.
 - [ ] Choose a custom font in the settings.
 - [ ] An installer and auto-updater (v0.1.0 shipped as a zip).
 - [ ] README: replace "There are no downloads yet" with a link to the

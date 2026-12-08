@@ -98,6 +98,21 @@ impl NotesWatch {
         self.send(Message::History(history));
     }
 
+    /// Shows a note's new text at once after Tasuki wrote it, so the panel
+    /// does not flick back to the old text until the thread has read it
+    /// again. Call [`Self::refresh_now`] too, for everything worked out
+    /// from it.
+    pub fn note_written(&self, path: &Path, text: String) {
+        let mut snapshot = self.snapshot.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, content)) = snapshot
+            .notes
+            .values_mut()
+            .find(|(note, _)| note.as_path() == path)
+        {
+            *content = Some(text);
+        }
+    }
+
     /// Checks the notes straight away instead of at the next tick.
     pub fn refresh_now(&self) {
         self.send(Message::Refresh);

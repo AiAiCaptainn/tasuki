@@ -40,6 +40,7 @@ labels) is user configuration, edited in a settings GUI.
 | 2026-12-07 | **No red on the bar.** Anything needing attention is yellow, as in the original. |
 | 2026-12-07 | The bar looks like the original's glass: acrylic blur under a dark navy tint (colour configurable), 40 px high by default, text sized to the bar, no window border. |
 | 2026-12-07 | CI: GitHub Actions, once the repo is published. The agent walks the human through it, as it is their first CI setup. |
+| 2026-12-08 | Work since 0.1.0 counts towards **0.2.0** (not released yet). User-facing changes are recorded in `CHANGELOG.md` (Keep a Changelog style, under "Unreleased") in the same commit as the change. |
 
 ## 3. Technology
 
@@ -296,7 +297,38 @@ Opening method (setting):
   checkbox: Tasuki does not know what they mean, so it does not change them.
 - The panel is an egui viewport that exists only while open; its native
   handle is found by title on the UI thread. It may take focus (for
-  Escape); the bar never does.
+  Escape and typing new tasks); the bar never does.
+- Editing (human, 2026-12-08), all written back to the note:
+  - Clicking a section's heading opens its note, as the open-notes menu
+    does (6.6).
+  - A **+** on each heading adds a task at the end of that note's task list
+    (after the last top-level task and its subtasks; at the end of a note
+    without tasks). Enter adds it and opens another box; Escape cancels.
+  - Right-click on a task: **Add subtask** (becomes its first subtask) and
+    **Delete**, which takes its subtasks too (the menu says how many).
+  - Tasks with subtasks **fold** with an arrow; folds are remembered while
+    Tasuki runs, not saved.
+  - **Drag** a task to move it with its subtasks, within a note or to
+    another section's note. It lifts out as a card; the other rows part to
+    show where it will land. Moving the pointer sideways sets how deep it
+    nests: at most one level below the task above it, and no shallower than
+    the task below it.
+- Edits work on a task's **subtree**: its line and the lines after it that
+  are indented more (blank lines inside kept). Moved lines are re-indented
+  by level to the target note's style (tabs, Obsidian's default, or its
+  space width). New tasks copy the neighbouring bullet (`-`, `*`, `+`; a
+  numbered list gets `-`). Like ticking, every edit re-reads the note and
+  writes nothing if the lines it touches changed. A move between notes
+  writes the target first, so a failure leaves the task in both notes
+  rather than neither. Logic in `tasuki-core::task_edit`.
+- **Undo and problems** (human, 2026-12-08): after a delete or move, a
+  message at the bottom of the panel offers **Undo** (or Ctrl+Z) for 8
+  seconds, longer while the pointer is on it. Undo restores each note's
+  text from before the change only if every note is still exactly as
+  Tasuki wrote it; otherwise it writes nothing and says so. A refused or
+  failed edit shows why there, in yellow (for example "The note changed
+  since it was shown, so nothing was written."); details go to the log.
+  Ticking and adding show no message.
 
 ### 6.9 Session sounds
 

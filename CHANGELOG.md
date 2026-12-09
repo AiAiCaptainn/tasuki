@@ -6,6 +6,8 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+## 0.2.1 (2026-12-09)
+
 ### Fixed
 
 - Opening a note that does not exist yet in Obsidian showed Obsidian's

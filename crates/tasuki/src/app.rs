@@ -38,6 +38,9 @@ pub struct TasukiApp {
     /// Whether the acrylic blur is on (then the tint comes from Windows,
     /// not from our background).
     blurred: bool,
+    /// The blur still has to be applied again once the window shows (see
+    /// [`backdrop::is_visible`]).
+    blur_after_show: bool,
     last_position_check: Instant,
     /// What egui last reported about the window, for diagnostics.
     last_viewport: String,
@@ -89,6 +92,7 @@ impl TasukiApp {
             hwnd: None,
             appbar_tried: false,
             blurred: false,
+            blur_after_show: true,
             last_position_check: Instant::now(),
             last_viewport: String::new(),
         }
@@ -272,6 +276,13 @@ impl eframe::App for TasukiApp {
                 }
                 None => tracing::error!("could not get the bar's window handle"),
             }
+        }
+        if self.blur_after_show
+            && let Some(hwnd) = self.hwnd
+            && backdrop::is_visible(hwnd)
+        {
+            self.blur_after_show = false;
+            self.blurred = backdrop::set_blur(hwnd, &self.config.appearance);
         }
         if self.last_position_check.elapsed() >= Duration::from_secs(1) {
             self.last_position_check = Instant::now();

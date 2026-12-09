@@ -13,16 +13,16 @@ use tasuki_core::appearance::Appearance;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{
     DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR,
-    DWMWA_TEXT_COLOR, DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea,
-    DwmSetWindowAttribute,
+    DWMWA_TEXT_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmEnableBlurBehindWindow,
+    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
-    WS_SYSMENU,
+    GWL_STYLE, GetWindowLongPtrW, IsWindowVisible, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_CAPTION, WS_MAXIMIZEBOX,
+    WS_MINIMIZEBOX, WS_SYSMENU,
 };
 use windows::core::{BOOL, s, w};
 
@@ -179,7 +179,40 @@ pub fn set_blur(hwnd: HWND, appearance: &Appearance) -> bool {
         extend_frame(hwnd, 0);
         restore_transparency(hwnd);
     }
+    // The accent brings back Windows 11's rounded corners, which a docked
+    // bar should not have; ask for square ones again after it.
+    square_corners(hwnd);
     blurred
+}
+
+/// Whether the window is shown yet. eframe keeps a new window hidden until
+/// its first frame is drawn, and an acrylic blur applied before then keeps
+/// Windows 11's rounded corners whatever the corner preference says (seen
+/// on the human's desktop, 2026-12-09); applied again once the window is
+/// visible, the corners are square. So callers apply the blur again then.
+pub fn is_visible(hwnd: HWND) -> bool {
+    // SAFETY: only reads the visibility of a window handle.
+    unsafe { IsWindowVisible(hwnd) }.as_bool()
+}
+
+/// Asks Windows 11 for square corners: the docked windows sit against the
+/// screen edges like the taskbar. Windows 10 has no rounded corners and
+/// refuses the attribute, which is fine.
+pub fn square_corners(hwnd: HWND) {
+    let corners = DWMWCP_DONOTROUND;
+    // SAFETY: sets a DWM attribute on our own window from a live value.
+    let result = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&raw const corners).cast(),
+            size_of_val(&corners) as u32,
+        )
+    };
+    match result {
+        Ok(()) => tracing::debug!("asked for square corners"),
+        Err(error) => tracing::info!("could not set square corners: {error}"),
+    }
 }
 
 /// Extends the window frame into the client area by `margin` pixels on

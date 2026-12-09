@@ -6,6 +6,14 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+### Fixed
+
+- Opening a note that does not exist yet in Obsidian showed Obsidian's
+  "file not found". Tasuki now creates it from the period's template first.
+  (A missing daily note for today is still created by Obsidian.)
+- The bar and the task panel now have square corners on Windows 11, as
+  docked edges of the screen should.
+
 ## 0.2.0 (2026-12-08)
 
 ### Added

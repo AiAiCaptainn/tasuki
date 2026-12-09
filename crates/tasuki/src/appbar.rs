@@ -12,9 +12,6 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmSetWindowAttribute,
-};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
 };
@@ -151,16 +148,7 @@ pub fn register(dock: Dock, hwnd: HWND, thickness: u32) -> Result<(), String> {
         let style = (style | add as isize) & !(WS_EX_APPWINDOW.0 as isize);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
 
-        let corners = DWMWCP_DONOTROUND;
-        if let Err(error) = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE,
-            (&raw const corners).cast(),
-            size_of_val(&corners) as u32,
-        ) {
-            // Windows 10 has no corner preference; the bar still works.
-            tracing::debug!("could not set square corners: {error}");
-        }
+        crate::backdrop::square_corners(hwnd);
 
         if !SetWindowSubclass(hwnd, Some(subclass_proc), SUBCLASS_ID, dock.index()).as_bool() {
             return Err(format!("could not subclass the {} window", dock.name()));

@@ -75,6 +75,9 @@ enum State {
 pub struct TaskPanel {
     state: State,
     hwnd: Option<HWND>,
+    /// The blur still has to be applied again once the window shows (see
+    /// [`backdrop::is_visible`]).
+    blur_after_show: bool,
     ui: Interaction,
 }
 
@@ -184,6 +187,7 @@ impl TaskPanel {
         Self {
             state: State::Closed,
             hwnd: None,
+            blur_after_show: false,
             ui: Interaction::default(),
         }
     }
@@ -327,7 +331,15 @@ impl TaskPanel {
                 }
                 backdrop::hide_frame(hwnd);
                 backdrop::set_blur(hwnd, &config.appearance);
+                self.blur_after_show = true;
             }
+        }
+        if self.blur_after_show
+            && let Some(hwnd) = self.hwnd
+            && backdrop::is_visible(hwnd)
+        {
+            self.blur_after_show = false;
+            backdrop::set_blur(hwnd, &config.appearance);
         }
         appbar::set_reveal(Dock::Left, reveal);
         if let Some(request) = self.ui.context.take() {

@@ -37,6 +37,7 @@ labels) is user configuration, edited in a settings GUI.
 | 2026-12-07 | One bar, on the **main (primary) monitor** only. |
 | 2026-12-07 | Icons: **Tabler Icons** 3.55.0 (MIT), copied from `../tabler-icons-3.55.0` with their licence. |
 | 2026-12-07 | Missing period notes opened in Obsidian are **created by Obsidian**, not Tasuki, so its template plugins run. |
+| 2026-12-09 | Replaces the above: Obsidian's `open` URI reports "file not found" for a missing note, so **Tasuki creates missing notes from the period's template** before opening them in Obsidian, as the original did. Only today's daily note is still left to Obsidian (`obsidian://daily`). |
 | 2026-12-07 | **No red on the bar.** Anything needing attention is yellow, as in the original. |
 | 2026-12-07 | The bar looks like the original's glass: acrylic blur under a dark navy tint (colour configurable), 40 px high by default, text sized to the bar, no window border. |
 | 2026-12-07 | CI: GitHub Actions, once the repo is published. The agent walks the human through it, as it is their first CI setup. |
@@ -247,13 +248,13 @@ left out.
 
 Opening method (setting):
 
-- **Obsidian** (`obsidian://` URI, the default): Tasuki never creates the
-  note. Notes open with `obsidian://open?path=<absolute path>` (as the
-  original did). Today's daily note, when missing, opens with
+- **Obsidian** (`obsidian://` URI, the default): notes open with
+  `obsidian://open?path=<absolute path>` (as the original did). Today's
+  daily note, when missing, opens with
   `obsidian://daily?vault=<root folder name>`, which creates it with the
-  user's Daily notes template. Obsidian's URI documentation has no action
-  for other dates or periods and does not say what `open` does with a
-  missing file, so that is left to Obsidian (human, 2026-12-07).
+  user's Daily notes template. Any other missing note is created by Tasuki
+  from the period's template first, as for the default app below: `open`
+  shows "file not found" for a missing file (human, 2026-12-09).
 - **Default app** for `.md` files: a missing note is created from the
   period's template first, substituting Obsidian's core template placeholders
   (`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`).

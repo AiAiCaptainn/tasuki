@@ -28,11 +28,22 @@ pub fn open(settings: &NotesSettings, period: Period, offset: i32, today: NaiveD
             let todays_daily = period == Period::Day && offset == 0;
             let uri = match settings.root.as_deref().and_then(Path::file_name) {
                 // Obsidian's `daily` action creates today's note with the
-                // user's template; Tasuki never creates notes for Obsidian.
+                // user's own template and plugins.
                 Some(vault) if todays_daily && !path.exists() => {
                     obsidian::daily_uri(&vault.to_string_lossy())
                 }
-                _ => obsidian::open_uri(&path),
+                _ => {
+                    // Obsidian's `open` reports "file not found" for a
+                    // missing note, so Tasuki creates it from the period's
+                    // template first (human, 2026-12-09).
+                    // Behaviour from: original ObsidianLauncher (creates the
+                    // note from its template, then opens it).
+                    if let Err(error) = create_from_template(settings, period, date, &path) {
+                        tracing::warn!("could not create {}: {error}", path.display());
+                        return;
+                    }
+                    obsidian::open_uri(&path)
+                }
             };
             tracing::info!("opening {uri}");
             menu::shell_open(uri.as_ref());

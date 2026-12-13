@@ -277,6 +277,9 @@ impl eframe::App for TasukiApp {
                 None => tracing::error!("could not get the bar's window handle"),
             }
         }
+        if appbar::take_backdrop_refresh(appbar::Dock::Top) {
+            self.blur_after_show = true;
+        }
         if self.blur_after_show
             && let Some(hwnd) = self.hwnd
             && backdrop::is_visible(hwnd)

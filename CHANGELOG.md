@@ -6,6 +6,34 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+### Added
+
+- Quarterly notes, as in the Periodic Notes plugin: a **This quarter**
+  section in the task panel, and This, Next and Last quarter in the notes
+  menu. They are off until you turn them on in Settings or import them from
+  Obsidian.
+- Templates are filled in the way Periodic Notes fills them:
+  `{{yesterday}}` and `{{tomorrow}}` in daily notes, `{{monday:dddd D}}` and
+  the other days in weekly notes, `{{month}}`, `{{quarter}}` and `{{year}}`,
+  offsets such as `{{date+1d}}`, and times such as `{{time:HH:mm}}`.
+
+### Changed
+
+- `{{date}}` in a template is now the note's name, as in Periodic Notes and
+  Obsidian's Daily notes, rather than always `YYYY-MM-DD`.
+
+### Fixed
+
+- After running for more than a day, Tasuki checked for updates over and
+  over until GitHub refused it. It now keeps to one check a day, and never
+  checks on its own twice within an hour.
+- The bar's corners could turn rounded again after the bar was hidden and
+  shown, for example when monitors were switched off. Tasuki now applies its
+  glass again whenever that happens or the displays change.
+- The Today note did nothing in Obsidian vaults without the Daily notes core
+  plugin (for example those using Periodic Notes). Tasuki now creates a
+  missing note for today from its template, as for other periods.
+
 ## 0.2.1 (2026-12-09)
 
 ### Fixed

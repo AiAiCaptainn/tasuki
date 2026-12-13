@@ -4,7 +4,7 @@
 use crate::english::{
     MONTHS_LONG, MONTHS_SHORT, WEEKDAYS_LONG, WEEKDAYS_MIN, WEEKDAYS_SHORT, ordinal,
 };
-use chrono::{Datelike, NaiveDate, TimeDelta, Weekday};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -140,6 +140,39 @@ enum Token {
     WeekYear2,
     IsoWeekYear4,
     IsoWeekYear2,
+    // Times: only in templates (see `MomentFormat::parse_with_time`).
+    Hour,
+    Hour2,
+    Hour12,
+    Hour12Two,
+    HourFromOne,
+    HourFromOne2,
+    Minute,
+    Minute2,
+    Second,
+    Second2,
+    MeridiemUpper,
+    MeridiemLower,
+}
+
+impl Token {
+    fn is_time(self) -> bool {
+        matches!(
+            self,
+            Self::Hour
+                | Self::Hour2
+                | Self::Hour12
+                | Self::Hour12Two
+                | Self::HourFromOne
+                | Self::HourFromOne2
+                | Self::Minute
+                | Self::Minute2
+                | Self::Second
+                | Self::Second2
+                | Self::MeridiemUpper
+                | Self::MeridiemLower
+        )
+    }
 }
 
 /// Known tokens, longest first where they share a prefix, so the first match
@@ -183,11 +216,24 @@ const TOKENS: &[(&str, Option<Token>)] = &[
     ("GGGGG", None),
     ("GGGG", Some(Token::IsoWeekYear4)),
     ("GG", Some(Token::IsoWeekYear2)),
+    ("HH", Some(Token::Hour2)),
+    ("H", Some(Token::Hour)),
+    ("hh", Some(Token::Hour12Two)),
+    ("h", Some(Token::Hour12)),
+    ("kk", Some(Token::HourFromOne2)),
+    ("k", Some(Token::HourFromOne)),
+    ("mm", Some(Token::Minute2)),
+    ("m", Some(Token::Minute)),
+    ("ss", Some(Token::Second2)),
+    ("s", Some(Token::Second)),
+    ("A", Some(Token::MeridiemUpper)),
+    ("a", Some(Token::MeridiemLower)),
 ];
 
-/// Letters that start Moment.js tokens Tasuki does not support: times,
-/// timestamps, time zones and eras. Note names are per day at most.
-const UNSUPPORTED_LETTERS: &str = "AaHhkmSsXxZzNy";
+/// Letters that start Moment.js tokens Tasuki does not support at all:
+/// fractions of seconds, timestamps, time zones and eras. (Times are
+/// supported in templates only: note names are per day at most.)
+const UNSUPPORTED_LETTERS: &str = "SXxZzNy";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Item {
@@ -202,9 +248,20 @@ pub struct MomentFormat {
 }
 
 impl MomentFormat {
-    /// Parses a format. Text in `[brackets]` and characters after `\` are
-    /// literal; characters that are not tokens are copied as they are.
+    /// Parses a date format, as for note names. Text in `[brackets]` and
+    /// characters after `\` are literal; characters that are not tokens are
+    /// copied as they are. Time tokens are refused.
     pub fn parse(format: &str) -> Result<Self, FormatError> {
+        Self::parse_inner(format, false)
+    }
+
+    /// Parses a format that may also show the time (`HH:mm`, `h:mm A`), as
+    /// templates' `{{time:FORMAT}}` do. Format it with [`Self::format_at`].
+    pub fn parse_with_time(format: &str) -> Result<Self, FormatError> {
+        Self::parse_inner(format, true)
+    }
+
+    fn parse_inner(format: &str, allow_time: bool) -> Result<Self, FormatError> {
         let chars: Vec<char> = format.chars().collect();
         let mut items = Vec::new();
         let mut literal = String::new();
@@ -225,7 +282,7 @@ impl MomentFormat {
                 continue;
             }
             if let Some((len, token)) = match_token(&chars[i..]) {
-                let Some(token) = token else {
+                let Some(token) = token.filter(|token| allow_time || !token.is_time()) else {
                     return Err(FormatError::Unsupported {
                         token: chars[i..i + len].iter().collect(),
                         position: i,
@@ -256,11 +313,16 @@ impl MomentFormat {
 
     /// Formats `date`, numbering locale weeks with `rule`.
     pub fn format(&self, date: NaiveDate, rule: WeekRule) -> String {
+        self.format_at(date.and_time(NaiveTime::MIN), rule)
+    }
+
+    /// Formats a date and time, numbering locale weeks with `rule`.
+    pub fn format_at(&self, at: NaiveDateTime, rule: WeekRule) -> String {
         let mut out = String::new();
         for item in &self.items {
             match item {
                 Item::Literal(text) => out.push_str(text),
-                Item::Token(token) => out.push_str(&format_token(*token, date, rule)),
+                Item::Token(token) => out.push_str(&format_token(*token, at, rule)),
             }
         }
         out
@@ -283,8 +345,13 @@ fn match_token(rest: &[char]) -> Option<(usize, Option<Token>)> {
     })
 }
 
-fn format_token(token: Token, date: NaiveDate, rule: WeekRule) -> String {
+fn format_token(token: Token, at: NaiveDateTime, rule: WeekRule) -> String {
+    let date = at.date();
     let year = date.year();
+    let hour12 = match at.hour() % 12 {
+        0 => 12,
+        hour => hour,
+    };
     let sunday_based = date.weekday().num_days_from_sunday();
     let iso = date.iso_week();
     match token {
@@ -321,6 +388,18 @@ fn format_token(token: Token, date: NaiveDate, rule: WeekRule) -> String {
         Token::WeekYear2 => format!("{:02}", rule.week_of(date).0.rem_euclid(100)),
         Token::IsoWeekYear4 => year4(iso.year()),
         Token::IsoWeekYear2 => format!("{:02}", iso.year().rem_euclid(100)),
+        Token::Hour => at.hour().to_string(),
+        Token::Hour2 => format!("{:02}", at.hour()),
+        Token::Hour12 => hour12.to_string(),
+        Token::Hour12Two => format!("{hour12:02}"),
+        Token::HourFromOne => (at.hour() + 1).to_string(),
+        Token::HourFromOne2 => format!("{:02}", at.hour() + 1),
+        Token::Minute => at.minute().to_string(),
+        Token::Minute2 => format!("{:02}", at.minute()),
+        Token::Second => at.second().to_string(),
+        Token::Second2 => format!("{:02}", at.second()),
+        Token::MeridiemUpper => if at.hour() < 12 { "AM" } else { "PM" }.to_owned(),
+        Token::MeridiemLower => if at.hour() < 12 { "am" } else { "pm" }.to_owned(),
     }
 }
 
@@ -438,6 +517,24 @@ mod tests {
             }
         }
         assert!(MomentFormat::parse("[HH:mm]").is_ok());
+    }
+
+    #[test]
+    fn times_only_in_templates() {
+        let at = date(2026, 12, 7).and_hms_opt(0, 5, 9).unwrap();
+        let fmt = |format: &str, at: NaiveDateTime| {
+            MomentFormat::parse_with_time(format)
+                .unwrap()
+                .format_at(at, WeekRule::MOMENT_ENGLISH)
+        };
+        assert_eq!(fmt("YYYY-MM-DD HH:mm:ss", at), "2026-12-07 00:05:09");
+        assert_eq!(fmt("H h hh k kk m s A a", at), "0 12 12 1 01 5 9 AM am");
+        let afternoon = date(2026, 12, 7).and_hms_opt(13, 30, 0).unwrap();
+        assert_eq!(fmt("h:mm A", afternoon), "1:30 PM");
+        assert_eq!(fmt("HH kk", afternoon), "13 14");
+        // Fractions of seconds and time zones are still refused.
+        assert!(MomentFormat::parse_with_time("HH:mm:ss.SSS").is_err());
+        assert!(MomentFormat::parse_with_time("HH:mm Z").is_err());
     }
 
     #[test]

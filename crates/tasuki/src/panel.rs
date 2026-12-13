@@ -334,6 +334,9 @@ impl TaskPanel {
                 self.blur_after_show = true;
             }
         }
+        if appbar::take_backdrop_refresh(Dock::Left) {
+            self.blur_after_show = true;
+        }
         if self.blur_after_show
             && let Some(hwnd) = self.hwnd
             && backdrop::is_visible(hwnd)
@@ -788,6 +791,7 @@ impl Frame<'_> {
             Period::Day => "Today",
             Period::Week => "This week",
             Period::Month => "This month",
+            Period::Quarter => "This quarter",
             Period::Year => "This year",
         };
         ui.horizontal(|ui| {

@@ -88,6 +88,9 @@ struct Slot {
     granted: Mutex<Option<[i32; 4]>>,
     /// A wrong position already re-docked once, so it is not retried forever.
     last_mismatch: Mutex<Option<[i32; 4]>>,
+    /// The window was hidden and shown again, or the displays changed: its
+    /// glass has to be applied again (see [`take_backdrop_refresh`]).
+    refresh_backdrop: AtomicBool,
 }
 
 impl Slot {
@@ -99,6 +102,7 @@ impl Slot {
             reveal: AtomicU32::new(FULL),
             granted: Mutex::new(None),
             last_mismatch: Mutex::new(None),
+            refresh_backdrop: AtomicBool::new(false),
         }
     }
 
@@ -322,6 +326,15 @@ fn place(dock: Dock) {
     }
 }
 
+/// Whether the window's glass must be applied again, clearing the request.
+/// Set after the window was hidden and shown again or the displays changed:
+/// Windows 11 then draws the acrylic blur with rounded corners, as it does
+/// for a blur applied before the window first shows (seen on the human's
+/// desktop after monitors were switched off, 2026-12-13).
+pub fn take_backdrop_refresh(dock: Dock) -> bool {
+    dock.slot().refresh_backdrop.swap(false, Ordering::SeqCst)
+}
+
 /// Re-docks the window if something moved or hid it, for example Windows
 /// rearranging windows after a monitor is switched off. Call it regularly.
 pub fn check_position(dock: Dock) {
@@ -351,6 +364,7 @@ pub fn check_position(dock: Dock) {
         // SAFETY: restores and shows our own window without activating it.
         let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
         reposition(dock);
+        slot.refresh_backdrop.store(true, Ordering::SeqCst);
         return;
     }
     if !found {
@@ -499,6 +513,7 @@ unsafe extern "system" fn subclass_proc(
                 "re-docking"
             );
             reposition(dock);
+            dock.slot().refresh_backdrop.store(true, Ordering::SeqCst);
         }
         WM_ENDSESSION if wparam.0 != 0 => remove_all(),
         WM_NCDESTROY => {

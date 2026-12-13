@@ -27,7 +27,8 @@ The screenshots use an invented demo vault; `scripts/demo-vault.py` builds it.
 From left to right:
 
 - **Task panel button.** Slides out a panel down the left edge of the screen
-  with today's, this week's, this month's and this year's tasks. Tick them off
+  with today's, this week's, this month's (and this quarter's) and this
+  year's tasks. Tick them off
   there and Tasuki writes the change back to the note.
 - **Current session and task.** The session you are in, then the first
   unfinished task in today's note, with the step beneath it you are on (for

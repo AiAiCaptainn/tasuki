@@ -276,6 +276,7 @@ impl Worker {
                 self.state.check_time,
                 self.started,
                 self.catch_up,
+                Local::now().naive_local(),
             )
         }))
     }

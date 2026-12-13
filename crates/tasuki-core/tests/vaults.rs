@@ -20,7 +20,8 @@ fn today() -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 12, 7).unwrap()
 }
 
-/// Each period in its own folder, Obsidian's default formats.
+/// Each period in its own folder, Obsidian's default formats. Quarterly
+/// notes are off, as by default.
 fn separate() -> NotesSettings {
     let mut s = NotesSettings {
         root: Some(fixtures().join("vault-separate")),
@@ -33,7 +34,7 @@ fn separate() -> NotesSettings {
     s
 }
 
-/// Every period in one folder, ISO weeks.
+/// Every period in one folder, ISO weeks, quarterly notes on.
 fn single() -> NotesSettings {
     let mut s = NotesSettings {
         root: Some(fixtures().join("vault-single")),
@@ -44,6 +45,7 @@ fn single() -> NotesSettings {
         s.period_mut(period).folder = "Journal".into();
     }
     s.week.format = "GGGG-[W]WW".into();
+    s.quarter.enabled = true;
     s
 }
 
@@ -61,8 +63,13 @@ fn daily_notes(settings: &NotesSettings, lookback: u32) -> BTreeMap<NaiveDate, S
 
 #[test]
 fn every_period_note_is_found_in_both_layouts() {
+    // Turned off: no note, rather than a missing one.
+    assert_eq!(separate().note_path(Period::Quarter, today()), Ok(None));
     for settings in [separate(), single()] {
         for period in Period::ALL {
+            if !settings.period(period).enabled {
+                continue;
+            }
             assert!(
                 read(&settings, period, today()).is_some(),
                 "{period} note missing for {:?}",
@@ -100,6 +107,14 @@ fn task_panel_sections() {
     assert_eq!(open_count(Period::Week), 2);
     assert_eq!(open_count(Period::Month), 2);
     assert_eq!(open_count(Period::Year), 1);
+
+    let single = single();
+    let quarter = read(&single, Period::Quarter, today()).unwrap();
+    let open = parse_tasks(&quarter)
+        .iter()
+        .filter(|t| t.status == TaskStatus::Open)
+        .count();
+    assert_eq!(open, 1);
 }
 
 #[test]
@@ -152,8 +167,13 @@ fn import_from_obsidian_finds_the_notes() {
         assert!(report.found_anything, "{vault}: {report:?}");
         assert!(settings.day.enabled, "{vault}");
         // vault-separate: Periodic Notes has daily notes off, so the Daily
-        // notes core plugin's settings are used for them.
+        // notes core plugin's settings are used for them. It has quarterly
+        // notes off; vault-single (calendar sets) has them on.
+        assert_eq!(settings.quarter.enabled, vault == "vault-single", "{vault}");
         for period in Period::ALL {
+            if !settings.period(period).enabled {
+                continue;
+            }
             assert!(
                 read(&settings, period, today()).is_some(),
                 "{vault}: no {period} note at {:?}",

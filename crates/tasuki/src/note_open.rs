@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use tasuki_core::notes::{NotesSettings, OpenWith, Period};
 use tasuki_core::obsidian;
-use tasuki_core::templates::fill_template;
+use tasuki_core::templates::{NewNote, fill_template};
 
 /// Opens the period note `offset` periods from the one containing `today`.
 pub fn open(settings: &NotesSettings, period: Period, offset: i32, today: NaiveDate) {
@@ -26,10 +26,14 @@ pub fn open(settings: &NotesSettings, period: Period, offset: i32, today: NaiveD
     match settings.open_with {
         OpenWith::Obsidian => {
             let todays_daily = period == Period::Day && offset == 0;
-            let uri = match settings.root.as_deref().and_then(Path::file_name) {
+            let root = settings.root.as_deref();
+            let uri = match root.and_then(Path::file_name) {
                 // Obsidian's `daily` action creates today's note with the
-                // user's own template and plugins.
-                Some(vault) if todays_daily && !path.exists() => {
+                // user's own template and plugins, if the Daily notes core
+                // plugin is on (it is not with Periodic Notes, for one).
+                Some(vault)
+                    if todays_daily && !path.exists() && root.is_some_and(daily_notes_on) =>
+                {
                     obsidian::daily_uri(&vault.to_string_lossy())
                 }
                 _ => {
@@ -58,6 +62,19 @@ pub fn open(settings: &NotesSettings, period: Period, offset: i32, today: NaiveD
     }
 }
 
+/// Whether the vault at `root` has Obsidian's Daily notes core plugin on.
+/// Off if its settings cannot be read: Tasuki then creates the note itself.
+fn daily_notes_on(root: &Path) -> bool {
+    let file = root.join(obsidian::CORE_PLUGINS_FILE);
+    match std::fs::read_to_string(&file) {
+        Ok(text) => obsidian::daily_notes_enabled(&text),
+        Err(error) => {
+            tracing::info!("could not read {}: {error}", file.display());
+            false
+        }
+    }
+}
+
 /// Creates a missing note from the period's template (or empty). An
 /// existing note is never touched.
 fn create_from_template(
@@ -76,8 +93,13 @@ fn create_from_template(
                     .file_stem()
                     .map(|stem| stem.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                let now = Local::now().time();
-                fill_template(&template, &title, date, now, settings.week_rule)
+                let note = NewNote {
+                    title: &title,
+                    period,
+                    date,
+                    format: &settings.period(period).format,
+                };
+                fill_template(&template, &note, Local::now().time(), settings.week_rule)
             }
             Err(error) => {
                 tracing::warn!(

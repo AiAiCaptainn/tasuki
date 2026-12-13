@@ -190,14 +190,20 @@ impl UpdateState {
 /// after the last check. If that time passed while Tasuki was not running
 /// (or there was no check yet), `catch_up` after Tasuki `started`: a random
 /// delay, so computers switched on together do not all ask at once.
+///
+/// Never sooner than [`MIN_CHECK_INTERVAL`] after the last check, whatever
+/// the clock does: GitHub refuses clients that ask too often.
 pub fn next_check(
     last: Option<NaiveDateTime>,
     time_of_day: NaiveTime,
     started: NaiveDateTime,
     catch_up: Duration,
+    now: NaiveDateTime,
 ) -> NaiveDateTime {
-    // A last check in the future means the clock was changed: forget it.
-    let last = last.filter(|last| *last <= started + Duration::days(1));
+    // A last check in the future means the clock was put back: forget it.
+    // (Comparing with the start instead made every check after Tasuki's
+    // first day look like that, and it checked again every second.)
+    let last = last.filter(|last| *last <= now);
     let Some(last) = last else {
         return started + catch_up;
     };
@@ -205,12 +211,16 @@ pub fn next_check(
     if next <= last {
         next += Duration::days(1);
     }
-    if next < started {
+    let next = if next < started {
         started + catch_up
     } else {
         next
-    }
+    };
+    next.max(last + MIN_CHECK_INTERVAL)
 }
+
+/// The shortest time between two automatic checks.
+pub const MIN_CHECK_INTERVAL: Duration = Duration::hours(1);
 
 /// The notes for `version` in a Keep a Changelog file: the text under its
 /// `## <version> (...)` heading, or under `## Unreleased (<version>)` for a
@@ -312,29 +322,83 @@ mod tests {
         let catch_up = Duration::minutes(23);
         // Running all along: the next day's time.
         assert_eq!(
-            next_check(Some(at(8, 14, 37)), time, at(8, 9, 0), catch_up),
+            next_check(
+                Some(at(8, 14, 37)),
+                time,
+                at(8, 9, 0),
+                catch_up,
+                at(8, 14, 37)
+            ),
             at(9, 14, 37)
         );
         // Started in the morning after yesterday's check: this afternoon.
         assert_eq!(
-            next_check(Some(at(7, 14, 37)), time, at(8, 9, 0), catch_up),
+            next_check(
+                Some(at(7, 14, 37)),
+                time,
+                at(8, 9, 0),
+                catch_up,
+                at(8, 9, 0)
+            ),
             at(8, 14, 37)
         );
         // A late check (after catching up) still moves to the set time.
         assert_eq!(
-            next_check(Some(at(8, 18, 0)), time, at(8, 18, 0), catch_up),
+            next_check(
+                Some(at(8, 18, 0)),
+                time,
+                at(8, 18, 0),
+                catch_up,
+                at(8, 18, 0)
+            ),
             at(9, 14, 37)
         );
         // Off at that time: catch up a while after starting.
         assert_eq!(
-            next_check(Some(at(6, 14, 37)), time, at(8, 9, 0), catch_up),
+            next_check(
+                Some(at(6, 14, 37)),
+                time,
+                at(8, 9, 0),
+                catch_up,
+                at(8, 9, 0)
+            ),
             at(8, 9, 23)
         );
-        assert_eq!(next_check(None, time, at(8, 9, 0), catch_up), at(8, 9, 23));
-        // A last check in the future (clock changed) is ignored.
         assert_eq!(
-            next_check(Some(at(20, 0, 0)), time, at(8, 9, 0), catch_up),
+            next_check(None, time, at(8, 9, 0), catch_up, at(8, 9, 0)),
             at(8, 9, 23)
+        );
+        // A last check in the future (clock put back) is ignored.
+        assert_eq!(
+            next_check(Some(at(20, 0, 0)), time, at(8, 9, 0), catch_up, at(8, 9, 5)),
+            at(8, 9, 23)
+        );
+    }
+
+    #[test]
+    fn keeps_the_schedule_after_days_of_running() {
+        // Regression: running since the 1st, a check on the 4th was taken
+        // for a clock change, so the next check was always the long-past
+        // catch-up time, and Tasuki checked every second until GitHub
+        // refused it.
+        let time = NaiveTime::from_hms_opt(14, 37, 0).unwrap();
+        let catch_up = Duration::minutes(23);
+        let started = at(1, 9, 0);
+        assert_eq!(
+            next_check(Some(at(4, 16, 0)), time, started, catch_up, at(4, 16, 0)),
+            at(5, 14, 37)
+        );
+    }
+
+    #[test]
+    fn never_checks_twice_within_an_hour() {
+        // A catch-up check just before the set time does not check again
+        // at the set time.
+        let time = NaiveTime::from_hms_opt(9, 30, 0).unwrap();
+        let catch_up = Duration::minutes(5);
+        assert_eq!(
+            next_check(Some(at(8, 9, 5)), time, at(8, 9, 0), catch_up, at(8, 9, 5)),
+            at(8, 10, 5)
         );
     }
 

@@ -7,11 +7,13 @@
 //! - `.obsidian/daily-notes.json` (Daily notes core plugin): `folder`,
 //!   `format`, `template`. Empty values mean Obsidian's defaults.
 //! - `.obsidian/plugins/periodic-notes/data.json` (Periodic Notes community
-//!   plugin). Versions up to 0.x keep `daily`, `weekly`, `monthly` and
-//!   `yearly` objects with `enabled`, `folder`, `format`, `template`.
-//!   Version 1 keeps `calendarSets` (the one named by `activeCalendarSet`,
-//!   else the first) with `day`, `week`, `month` and `year` objects using
-//!   `templatePath` instead of `template`.
+//!   plugin). Versions up to 0.x keep `daily`, `weekly`, `monthly`,
+//!   `quarterly` and `yearly` objects with `enabled`, `folder`, `format`,
+//!   `template`. Version 1 keeps `calendarSets` (the one named by
+//!   `activeCalendarSet`, else the first) with `day`, `week`, `month`,
+//!   `quarter` and `year` objects using `templatePath` instead of
+//!   `template`. (Checked against the plugin's source, 1.0.0-beta.3, whose
+//!   `migrateLegacySettingsToCalendarSet` maps the one onto the other.)
 //!
 //! For the daily note, Periodic Notes wins over Daily notes when it has
 //! daily notes turned on; when it has them off, the Daily notes plugin's
@@ -41,7 +43,7 @@ pub fn import(
     periodic_notes: Option<&str>,
 ) -> ImportReport {
     let mut report = ImportReport::default();
-    let mut found: [Option<(PeriodNote, &'static str)>; 4] = Default::default();
+    let mut found: [Option<(PeriodNote, &'static str)>; Period::ALL.len()] = Default::default();
 
     if let Some(text) = daily_notes {
         match serde_json::from_str::<Value>(text) {
@@ -117,6 +119,7 @@ fn capitalised(period: Period) -> &'static str {
         Period::Day => "Daily notes",
         Period::Week => "Weekly notes",
         Period::Month => "Monthly notes",
+        Period::Quarter => "Quarterly notes",
         Period::Year => "Yearly notes",
     }
 }
@@ -127,6 +130,7 @@ fn periodic_section(object: &Map<String, Value>, period: Period) -> Option<Perio
         Period::Day => ("daily", "day"),
         Period::Week => ("weekly", "week"),
         Period::Month => ("monthly", "month"),
+        Period::Quarter => ("quarterly", "quarter"),
         Period::Year => ("yearly", "year"),
     };
     if let Some(Value::Object(section)) = object.get(old_key) {
@@ -206,7 +210,7 @@ mod tests {
             }
         );
         assert_eq!(settings.week, PeriodNote::default_for(Period::Week));
-        assert_eq!(report.messages.len(), 4);
+        assert_eq!(report.messages.len(), 5);
         assert!(report.messages[1].contains("left as it was"));
     }
 
@@ -228,6 +232,9 @@ mod tests {
         assert_eq!(settings.day.format, "DD-MM-YYYY");
         assert_eq!(settings.week.format, "GGGG-[W]WW");
         assert!(!settings.month.enabled);
+        // Turned on, with Periodic Notes' default format.
+        assert!(settings.quarter.enabled);
+        assert_eq!(settings.quarter.format, "YYYY-[Q]Q");
         assert_eq!(settings.year, PeriodNote::default_for(Period::Year));
     }
 

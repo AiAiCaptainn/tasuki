@@ -37,6 +37,7 @@ labels) is user configuration, edited in a settings GUI.
 | 2026-12-07 | One bar, on the **main (primary) monitor** only. |
 | 2026-12-07 | Icons: **Tabler Icons** 3.55.0 (MIT), copied from `../tabler-icons-3.55.0` with their licence. |
 | 2026-12-07 | Missing period notes opened in Obsidian are **created by Obsidian**, not Tasuki, so its template plugins run. |
+| 2026-12-13 | **Quarterly notes** join the periods, as in Periodic Notes (off by default), and templates are filled the way Periodic Notes fills them (its source read with the human's permission). |
 | 2026-12-09 | Replaces the above: Obsidian's `open` URI reports "file not found" for a missing note, so **Tasuki creates missing notes from the period's template** before opening them in Obsidian, as the original did. Only today's daily note is still left to Obsidian (`obsidian://daily`). |
 | 2026-12-07 | **No red on the bar.** Anything needing attention is yellow, as in the original. |
 | 2026-12-07 | The bar looks like the original's glass: acrylic blur under a dark navy tint (colour configurable), 40 px high by default, text sized to the bar, no window border. |
@@ -178,7 +179,7 @@ their own label.
 ### 6.4 Period notes
 
 Settings: the notes root (vault) folder, then for each period (day, week,
-month, year):
+month, quarter, year):
 
 - **enabled**
 - **folder**, relative to the root. Periods may share one folder or each
@@ -195,11 +196,17 @@ Defaults match Obsidian's own defaults:
 | Day | (root) | `YYYY-MM-DD` | `2026-12-07.md` |
 | Week | (root) | `gggg-[W]ww` | `2026-W50.md` |
 | Month | (root) | `YYYY-MM` | `2026-12.md` |
+| Quarter (off) | (root) | `YYYY-[Q]Q` | `2026-Q4.md` |
 | Year | (root) | `YYYY` | `2026.md` |
 
 Supported format tokens in v1 (English names): `YYYY YY Q M MM MMM MMMM D DD
 Do DDD DDDD d dd ddd dddd E e w ww wo gggg gg W WW Wo GGGG GG`, plus
 `[literal]` text. An unsupported token is reported in settings, not guessed.
+Templates may also show times (`H HH h hh k kk m mm s ss A a`); note names
+may not.
+
+Quarterly notes are Periodic Notes' (Obsidian itself has none), so they start
+turned off, as in that plugin.
 Locale weeks (`w`, `gggg`) use a configurable first day of the week and
 first-week rule, defaulting to Moment's English locale (weeks start Sunday;
 week 1 contains 1 January). `W`/`GGGG` are ISO weeks.
@@ -242,9 +249,9 @@ Clicking it opens today's note.
 ### 6.6 Open-notes flyout
 
 A small button next to the current task (visible on hover) opens a menu:
-Today, This week, This month, This year; Tomorrow, Next week, Next month,
-Next year; Yesterday, Last week, Last month, Last year. Disabled periods are
-left out.
+Today, This week, This month, This quarter, This year; Tomorrow, Next week,
+Next month, Next quarter, Next year; Yesterday, Last week, Last month, Last
+quarter, Last year. Disabled periods are left out.
 
 Opening method (setting):
 
@@ -252,12 +259,23 @@ Opening method (setting):
   `obsidian://open?path=<absolute path>` (as the original did). Today's
   daily note, when missing, opens with
   `obsidian://daily?vault=<root folder name>`, which creates it with the
-  user's Daily notes template. Any other missing note is created by Tasuki
+  user's Daily notes template, but only if the vault's
+  `.obsidian/core-plugins.json` shows the Daily notes core plugin on (with
+  Periodic Notes instead, the URI does nothing). Any other missing note is created by Tasuki
   from the period's template first, as for the default app below: `open`
   shows "file not found" for a missing file (human, 2026-12-09).
 - **Default app** for `.md` files: a missing note is created from the
-  period's template first, substituting Obsidian's core template placeholders
-  (`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`).
+  period's template first.
+
+Templates are filled as Periodic Notes fills them (`templates.rs` lists the
+rules, from the plugin's `applyTemplateTransformations`): `{{title}}` and
+`{{date}}` are the note's name, `{{time}}` the time; daily notes add
+`{{yesterday}}` and `{{tomorrow}}`, weekly notes `{{monday:FORMAT}}` and the
+other days, and monthly, quarterly and yearly notes `{{month}}`,
+`{{quarter}}` and `{{year}}`. `{{date}}`, `{{time}}` and the period ones take
+an offset and a format (`{{date+1d:dddd}}`). Tasuki reads `{{date...}}` and
+`{{time...}}` in every note, where the plugin reads them in daily notes only.
+Anything else (for example Templater's `<% %>`) is left as it is.
 
 ### 6.7 Chores
 
@@ -286,7 +304,8 @@ Opening method (setting):
 - It slides open. The slide animates the window only; the AppBar space is
   claimed once at the final width, so other windows reflow once, not every
   frame.
-- Four sections: **Today**, **This week**, **This month**, **This year**, from
+- Sections **Today**, **This week**, **This month**, **This quarter**,
+  **This year**, from
   the matching period notes (disabled periods are left out). Each shows that
   note's tasks with checkboxes, nested by indentation. Done tasks can be
   hidden (setting).

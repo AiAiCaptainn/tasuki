@@ -14,11 +14,19 @@ pub enum Period {
     Day,
     Week,
     Month,
+    /// Quarters of the calendar year, as Periodic Notes has them.
+    Quarter,
     Year,
 }
 
 impl Period {
-    pub const ALL: [Self; 4] = [Self::Day, Self::Week, Self::Month, Self::Year];
+    pub const ALL: [Self; 5] = [
+        Self::Day,
+        Self::Week,
+        Self::Month,
+        Self::Quarter,
+        Self::Year,
+    ];
 
     /// The first day of the period containing `date`. Notes are named from
     /// this date, as Obsidian's Periodic Notes plugin does.
@@ -27,6 +35,10 @@ impl Period {
             Self::Day => date,
             Self::Week => rule.start_of_week(date),
             Self::Month => date.with_day(1).unwrap_or(date),
+            Self::Quarter => date
+                .with_day(1)
+                .and_then(|first| first.with_month0(date.month0() / 3 * 3))
+                .unwrap_or(date),
             Self::Year => date.with_ordinal(1).unwrap_or(date),
         }
     }
@@ -47,6 +59,7 @@ impl Period {
             Self::Day => start.checked_add_signed(TimeDelta::days(i64::from(count))),
             Self::Week => start.checked_add_signed(TimeDelta::weeks(i64::from(count))),
             Self::Month => months(count),
+            Self::Quarter => months(count.checked_mul(3)?),
             Self::Year => months(count.checked_mul(12)?),
         }
     }
@@ -58,6 +71,7 @@ impl fmt::Display for Period {
             Self::Day => "daily",
             Self::Week => "weekly",
             Self::Month => "monthly",
+            Self::Quarter => "quarterly",
             Self::Year => "yearly",
         })
     }
@@ -93,14 +107,19 @@ impl PeriodNote {
         }
     }
 
-    /// Obsidian's default format for each period.
+    /// Obsidian's default format for each period (Periodic Notes' for
+    /// quarters). Quarterly notes start turned off: Obsidian itself has none,
+    /// and Periodic Notes starts with them off too.
     pub fn default_for(period: Period) -> Self {
-        Self::with_format(match period {
+        let mut note = Self::with_format(match period {
             Period::Day => "YYYY-MM-DD",
             Period::Week => "gggg-[W]ww",
             Period::Month => "YYYY-MM",
+            Period::Quarter => "YYYY-[Q]Q",
             Period::Year => "YYYY",
-        })
+        });
+        note.enabled = period != Period::Quarter;
+        note
     }
 }
 
@@ -108,8 +127,9 @@ impl PeriodNote {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum OpenWith {
-    /// Through an `obsidian://` link. Tasuki never creates the note:
-    /// Obsidian does, with the user's own templates and plugins.
+    /// Through an `obsidian://` link. A missing note is first created from
+    /// the period's template, except today's daily note when Obsidian's
+    /// Daily notes plugin is on: Obsidian creates that one itself.
     #[default]
     Obsidian,
     /// With the default app for `.md` files. A missing note is first created
@@ -129,6 +149,7 @@ pub struct NotesSettings {
     pub day: PeriodNote,
     pub week: PeriodNote,
     pub month: PeriodNote,
+    pub quarter: PeriodNote,
     pub year: PeriodNote,
 }
 
@@ -141,6 +162,7 @@ impl Default for NotesSettings {
             day: PeriodNote::default_for(Period::Day),
             week: PeriodNote::default_for(Period::Week),
             month: PeriodNote::default_for(Period::Month),
+            quarter: PeriodNote::default_for(Period::Quarter),
             year: PeriodNote::default_for(Period::Year),
         }
     }
@@ -189,6 +211,7 @@ impl NotesSettings {
             Period::Day => &self.day,
             Period::Week => &self.week,
             Period::Month => &self.month,
+            Period::Quarter => &self.quarter,
             Period::Year => &self.year,
         }
     }
@@ -198,6 +221,7 @@ impl NotesSettings {
             Period::Day => &mut self.day,
             Period::Week => &mut self.week,
             Period::Month => &mut self.month,
+            Period::Quarter => &mut self.quarter,
             Period::Year => &mut self.year,
         }
     }
@@ -284,8 +308,9 @@ pub struct NoteMenuEntry {
 /// notes, then the next ones, then the previous ones.
 ///
 /// Behaviour from: original TodayTaskLabel.axaml (Today, This Month, This
-/// Year; Tomorrow, Next ...; Yesterday, Last ...). Weeks are new.
-pub const NOTE_MENU: [[NoteMenuEntry; 4]; 3] = {
+/// Year; Tomorrow, Next ...; Yesterday, Last ...). Weeks and quarters are
+/// new.
+pub const NOTE_MENU: [[NoteMenuEntry; 5]; 3] = {
     const fn entry(label: &'static str, period: Period, offset: i32) -> NoteMenuEntry {
         NoteMenuEntry {
             label,
@@ -298,18 +323,21 @@ pub const NOTE_MENU: [[NoteMenuEntry; 4]; 3] = {
             entry("Today", Period::Day, 0),
             entry("This week", Period::Week, 0),
             entry("This month", Period::Month, 0),
+            entry("This quarter", Period::Quarter, 0),
             entry("This year", Period::Year, 0),
         ],
         [
             entry("Tomorrow", Period::Day, 1),
             entry("Next week", Period::Week, 1),
             entry("Next month", Period::Month, 1),
+            entry("Next quarter", Period::Quarter, 1),
             entry("Next year", Period::Year, 1),
         ],
         [
             entry("Yesterday", Period::Day, -1),
             entry("Last week", Period::Week, -1),
             entry("Last month", Period::Month, -1),
+            entry("Last quarter", Period::Quarter, -1),
             entry("Last year", Period::Year, -1),
         ],
     ]

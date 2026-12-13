@@ -1364,6 +1364,7 @@ fn period_name(period: Period) -> &'static str {
         Period::Day => "Daily",
         Period::Week => "Weekly",
         Period::Month => "Monthly",
+        Period::Quarter => "Quarterly",
         Period::Year => "Yearly",
     }
 }
@@ -1373,6 +1374,7 @@ fn current_name(period: Period) -> &'static str {
         Period::Day => "Today's note",
         Period::Week => "This week's note",
         Period::Month => "This month's note",
+        Period::Quarter => "This quarter's note",
         Period::Year => "This year's note",
     }
 }

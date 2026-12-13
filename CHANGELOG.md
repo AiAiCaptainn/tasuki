@@ -6,6 +6,8 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+## 0.3.0 (2026-12-13)
+
 ### Added
 
 - Quarterly notes, as in the Periodic Notes plugin: a **This quarter**

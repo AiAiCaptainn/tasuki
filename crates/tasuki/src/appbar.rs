@@ -114,6 +114,8 @@ impl Slot {
 static SLOTS: [Slot; 2] = [Slot::new(), Slot::new()];
 /// The message the shell sends AppBar notifications with.
 static CALLBACK_MESSAGE: AtomicU32 = AtomicU32::new(0);
+/// `TaskbarCreated`, which Explorer broadcasts when it starts again.
+static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 /// Whether a full-screen app is open (the bars then stay behind it).
 static FULLSCREEN_APP: AtomicBool = AtomicBool::new(false);
 
@@ -163,6 +165,11 @@ pub fn register(dock: Dock, hwnd: HWND, thickness: u32) -> Result<(), String> {
             return Err("could not register the AppBar notification message".into());
         }
         CALLBACK_MESSAGE.store(message, Ordering::SeqCst);
+        // Zero (failure) leaves Explorer restarts unhandled; the bar works.
+        TASKBAR_CREATED.store(
+            RegisterWindowMessageW(w!("TaskbarCreated")),
+            Ordering::SeqCst,
+        );
 
         let mut data = appbar_data(hwnd, dock);
         if SHAppBarMessage(ABM_NEW, &mut data) == 0 {
@@ -206,6 +213,34 @@ pub fn remove(dock: Dock) {
             *granted = None;
         }
         tracing::info!("AppBar removed for the {}", dock.name());
+    }
+}
+
+/// Registers every docked window with the shell again, after Explorer
+/// restarted: the new Explorer knows nothing of the old one's AppBars, so
+/// without this the bars stay on screen but reserve no space, and maximised
+/// windows cover them. The bar goes first so the panel docks below it.
+fn register_again() {
+    for dock in Dock::ALL {
+        let slot = dock.slot();
+        if !slot.registered.load(Ordering::SeqCst) {
+            continue;
+        }
+        let mut data = appbar_data(slot.window(), dock);
+        // SAFETY: plain message to the shell about our own window.
+        let accepted = unsafe { SHAppBarMessage(ABM_NEW, &mut data) } != 0;
+        // The second window to hear the broadcast finds both registered
+        // already; the shell refuses a second ABM_NEW, which is fine.
+        tracing::info!(
+            accepted,
+            "Explorer restarted; registering the {} again",
+            dock.name()
+        );
+        if let Ok(mut last) = slot.last_mismatch.lock() {
+            *last = None;
+        }
+        reposition(dock);
+        slot.refresh_backdrop.store(true, Ordering::SeqCst);
     }
 }
 
@@ -407,6 +442,10 @@ unsafe extern "system" fn subclass_proc(
     data: usize,
 ) -> LRESULT {
     let dock = Dock::from_index(data);
+    let taskbar_created = TASKBAR_CREATED.load(Ordering::SeqCst);
+    if taskbar_created != 0 && message == taskbar_created {
+        register_again();
+    }
     let callback = CALLBACK_MESSAGE.load(Ordering::SeqCst);
     if callback != 0 && message == callback {
         // The notification code is in wParam. (The original read lParam.)

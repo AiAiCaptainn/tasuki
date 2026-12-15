@@ -6,6 +6,13 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+### Fixed
+
+- After Windows Explorer was restarted (for example from Task Manager), the
+  bar and task panel stayed on screen but no longer reserved their space, so
+  maximised windows covered them. Tasuki now docks them again when Explorer
+  comes back.
+
 ## 0.3.0 (2026-12-13)
 
 ### Added

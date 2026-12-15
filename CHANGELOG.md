@@ -6,6 +6,8 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+## 0.3.1 (2026-12-15)
+
 ### Fixed
 
 - After Windows Explorer was restarted (for example from Task Manager), the

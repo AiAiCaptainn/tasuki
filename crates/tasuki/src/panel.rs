@@ -759,21 +759,24 @@ impl Frame<'_> {
             let tasks = content.as_deref().map(parse_tasks).unwrap_or_default();
             self.heading(ui, *period, path, content.is_some(), &tasks);
             ui.add_space(body * 0.2);
-            if content.is_none() {
-                ui.horizontal(|ui| {
-                    ui.label(hint("No note yet"));
-                    let open = ui
-                        .add(egui::Button::new(RichText::new("Open").color(ACCENT)).frame(false))
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text("Open (or create) this note");
-                    if open.clicked() {
-                        self.actions.open_note = Some(*period);
-                    }
-                });
-                continue;
-            }
-            self.section(ui, *period, path, &tasks);
+            // A missing note still takes new and dropped tasks: it is
+            // created from its template first.
+            self.section(ui, *period, path, content.is_some(), &tasks);
         }
+    }
+
+    /// "No note yet", with a button to open (and so create) it.
+    fn no_note(&mut self, ui: &mut egui::Ui, period: Period) {
+        ui.horizontal(|ui| {
+            ui.label(hint("No note yet"));
+            let open = ui
+                .add(egui::Button::new(RichText::new("Open").color(ACCENT)).frame(false))
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Open (or create) this note");
+            if open.clicked() {
+                self.actions.open_note = Some(period);
+            }
+        });
     }
 
     /// The section's heading (click to open the note), its count, and a
@@ -812,22 +815,24 @@ impl Frame<'_> {
                 self.actions.open_note = Some(period);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if exists {
-                    let add = ui
-                        .add(egui::Button::image(icon(icons::add(), DIM)).frame(false))
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text("Add a task");
-                    if add.clicked() {
-                        self.state.editor = Some(Editor {
-                            period,
-                            path: path.to_owned(),
-                            placement: Placement::End,
-                            after: None,
-                            depth: 0,
-                            text: String::new(),
-                            focus: true,
-                        });
-                    }
+                let add = ui
+                    .add(egui::Button::image(icon(icons::add(), DIM)).frame(false))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(if exists {
+                        "Add a task"
+                    } else {
+                        "Add a task (creates the note)"
+                    });
+                if add.clicked() {
+                    self.state.editor = Some(Editor {
+                        period,
+                        path: path.to_owned(),
+                        placement: Placement::End,
+                        after: None,
+                        depth: 0,
+                        text: String::new(),
+                        focus: true,
+                    });
                 }
                 // How far through the period's tasks, for a quick sense of it.
                 let tickable = tasks
@@ -844,8 +849,16 @@ impl Frame<'_> {
         });
     }
 
-    /// One note's tasks, with the gaps a dragged task can drop into.
-    fn section(&mut self, ui: &mut egui::Ui, period: Period, path: &Path, tasks: &[Task]) {
+    /// One note's tasks, with the gaps a dragged task can drop into. A note
+    /// that does not `exist` has none, but can still be dropped on.
+    fn section(
+        &mut self,
+        ui: &mut egui::Ui,
+        period: Period,
+        path: &Path,
+        exists: bool,
+        tasks: &[Task],
+    ) {
         let hide_done = self.config.task_panel.hide_done;
         let all = rows(period, tasks, hide_done, &self.state.folded);
 
@@ -883,7 +896,16 @@ impl Frame<'_> {
             self.drop_here(period, path, &remaining, &shapes, origin);
         }
 
-        if remaining.is_empty() && !dragging {
+        let typing_here = self
+            .state
+            .editor
+            .as_ref()
+            .is_some_and(|editor| editor.period == period);
+        if !exists && !dragging {
+            if !typing_here {
+                self.no_note(ui, period);
+            }
+        } else if remaining.is_empty() && !dragging {
             ui.label(hint(if tasks.is_empty() {
                 "No tasks"
             } else {

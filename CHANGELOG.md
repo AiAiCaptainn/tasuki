@@ -6,6 +6,11 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+### Added
+
+- In the task panel, **+** and dragging a task also work on a note that
+  does not exist yet: Tasuki creates it from its template first.
+
 ## 0.3.1 (2026-12-15)
 
 ### Fixed

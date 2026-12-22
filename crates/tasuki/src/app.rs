@@ -136,6 +136,42 @@ impl TasukiApp {
         }
     }
 
+    /// Creates the current period note a task is about to be added or moved
+    /// to, if it does not exist yet, from its template.
+    fn create_target_note(
+        &self,
+        snapshot: &Snapshot,
+        edit: &task_write::TaskEdit,
+        today: chrono::NaiveDate,
+    ) -> Result<(), task_write::Failure> {
+        let path = match edit {
+            task_write::TaskEdit::Add { path, .. } => path,
+            task_write::TaskEdit::Move { to, .. } => to,
+            task_write::TaskEdit::Toggle { .. } | task_write::TaskEdit::Delete { .. } => {
+                return Ok(());
+            }
+        };
+        if path.exists() {
+            return Ok(());
+        }
+        let Some(period) = snapshot
+            .notes
+            .iter()
+            .find(|(_, (note, _))| note == path)
+            .map(|(period, _)| *period)
+        else {
+            // Not a current note (the day changed meanwhile, say): writing
+            // to it fails with a message as usual.
+            return Ok(());
+        };
+        note_open::create_note(&self.config.notes, period, today, path).map_err(|error| {
+            task_write::Failure::new(
+                "Could not create the note.",
+                format!("could not create {}: {error}", path.display()),
+            )
+        })
+    }
+
     /// Switches to a downloaded update: at once if the user asked for it,
     /// otherwise when nobody is using the bar (plan.md 6.14).
     fn switch_to_update(&mut self, ctx: &egui::Context) {
@@ -345,7 +381,10 @@ impl eframe::App for TasukiApp {
 
         let panel = self.panel.show(ui.ctx(), &self.config, &snapshot);
         if let Some(edit) = panel.edit {
-            match task_write::apply(&edit) {
+            let result = self
+                .create_target_note(&snapshot, &edit, today)
+                .and_then(|()| task_write::apply(&edit));
+            match result {
                 Ok(change) => {
                     self.show_written(&change);
                     self.panel.edited(&edit, change);

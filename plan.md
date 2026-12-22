@@ -42,6 +42,7 @@ labels) is user configuration, edited in a settings GUI.
 | 2026-12-07 | **No red on the bar.** Anything needing attention is yellow, as in the original. |
 | 2026-12-07 | The bar looks like the original's glass: acrylic blur under a dark navy tint (colour configurable), 40 px high by default, text sized to the bar, no window border. |
 | 2026-12-07 | CI: GitHub Actions, once the repo is published. The agent walks the human through it, as it is their first CI setup. |
+| 2026-12-22 | Adding a task to, or dropping one on, a task panel section whose note does not exist yet **creates the note** from its template first (6.8). |
 | 2026-12-08 | Work since 0.1.0 counts towards **0.2.0** (not released yet). User-facing changes are recorded in `CHANGELOG.md` (Keep a Changelog style, under "Unreleased") in the same commit as the change. |
 
 ## 3. Technology
@@ -312,8 +313,11 @@ Anything else (for example Templater's `<% %>`) is left as it is.
 - Ticking or unticking a box rewrites only that line's `[ ]`/`[x]`. Before
   writing, the app re-reads the file and checks the line is unchanged; if the
   file changed, it refreshes and does not write.
-- A section whose note does not exist shows "No note" and an "Open" button
-  (6.6).
+- A section whose note does not exist shows "No note yet" and an "Open"
+  button (6.6). Its **+** and dropping a task on it still work: Tasuki
+  first creates the note from the period's template (human, 2026-12-22),
+  as the open-notes menu does; for today's daily note too, so a template
+  meant for Obsidian plugins such as Templater is copied unprocessed.
 - Width is configurable (`[task_panel] width`, logical pixels, default
   360; `hide_done`, default off).
 - Tasks with another status (`[-]`, `[>]`, ...) are listed without a

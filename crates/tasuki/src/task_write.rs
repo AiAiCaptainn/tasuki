@@ -48,7 +48,7 @@ pub struct Failure {
 }
 
 impl Failure {
-    fn new(summary: &'static str, detail: impl Into<String>) -> Self {
+    pub fn new(summary: &'static str, detail: impl Into<String>) -> Self {
         Self {
             summary,
             detail: detail.into(),

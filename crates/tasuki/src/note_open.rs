@@ -42,7 +42,7 @@ pub fn open(settings: &NotesSettings, period: Period, offset: i32, today: NaiveD
                     // template first (human, 2026-12-09).
                     // Behaviour from: original ObsidianLauncher (creates the
                     // note from its template, then opens it).
-                    if let Err(error) = create_from_template(settings, period, date, &path) {
+                    if let Err(error) = create_note(settings, period, date, &path) {
                         tracing::warn!("could not create {}: {error}", path.display());
                         return;
                     }
@@ -53,7 +53,7 @@ pub fn open(settings: &NotesSettings, period: Period, offset: i32, today: NaiveD
             menu::shell_open(uri.as_ref());
         }
         OpenWith::DefaultApp => {
-            if let Err(error) = create_from_template(settings, period, date, &path) {
+            if let Err(error) = create_note(settings, period, date, &path) {
                 tracing::warn!("could not create {}: {error}", path.display());
                 return;
             }
@@ -75,9 +75,10 @@ fn daily_notes_on(root: &Path) -> bool {
     }
 }
 
-/// Creates a missing note from the period's template (or empty). An
-/// existing note is never touched.
-fn create_from_template(
+/// Creates a missing note from the period's template (or empty), for the
+/// period containing `date`. An existing note is never touched. Also used
+/// before adding tasks to a note that does not exist yet.
+pub fn create_note(
     settings: &NotesSettings,
     period: Period,
     date: NaiveDate,

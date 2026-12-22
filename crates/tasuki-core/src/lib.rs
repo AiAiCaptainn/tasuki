@@ -5,6 +5,7 @@
 //! so every rule can be unit-tested (plan.md section 4).
 
 pub mod appearance;
+pub mod carry_forward;
 pub mod chores;
 pub mod clock;
 pub mod config;

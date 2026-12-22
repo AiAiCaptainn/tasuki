@@ -126,6 +126,18 @@ pub fn take_task(content: &str, task: &TaskRef) -> Result<(String, Block), EditE
     Ok((note.splice(range.start, Some(range), &[]), block))
 }
 
+/// Copies `task` and its subtree out of `content`, for [`insert_block`] in
+/// another note, leaving `content` as it is. Returns the block and the lines
+/// it was copied from.
+pub fn copy_task(
+    content: &str,
+    task: &TaskRef,
+) -> Result<(Block, std::ops::Range<usize>), EditError> {
+    let note = Note::new(content);
+    let range = note.subtree(task)?;
+    Ok((note.block(range.clone()), range))
+}
+
 /// Returns `content` with `block` (from [`take_task`]) at `placement`,
 /// re-indented to fit there.
 pub fn insert_block(

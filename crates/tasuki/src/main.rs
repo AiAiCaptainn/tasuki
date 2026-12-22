@@ -8,6 +8,7 @@ mod appbar;
 mod autostart;
 mod backdrop;
 mod bar;
+mod carry_forward;
 mod dialogs;
 mod extension_host;
 mod fonts;

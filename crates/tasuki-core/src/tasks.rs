@@ -277,6 +277,18 @@ pub fn set_task_done(
     expected_raw: &str,
     done: bool,
 ) -> Result<String, ToggleError> {
+    set_task_mark(content, line, expected_raw, if done { 'x' } else { ' ' })
+}
+
+/// Returns `content` with `mark` in the box of the task on `line` (for
+/// example `>` for a task carried forward), changing nothing else. Fails as
+/// [`set_task_done`] does.
+pub fn set_task_mark(
+    content: &str,
+    line: usize,
+    expected_raw: &str,
+    mark: char,
+) -> Result<String, ToggleError> {
     let mut offset = 0;
     let mut found = None;
     for (number, segment) in content.split('\n').enumerate() {
@@ -302,7 +314,7 @@ pub fn set_task_done(
     let mark_len = content[at..].chars().next().map_or(1, char::len_utf8);
     let mut result = String::with_capacity(content.len());
     result.push_str(&content[..at]);
-    result.push(if done { 'x' } else { ' ' });
+    result.push(mark);
     result.push_str(&content[at + mark_len..]);
     Ok(result)
 }

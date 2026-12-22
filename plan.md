@@ -42,6 +42,7 @@ labels) is user configuration, edited in a settings GUI.
 | 2026-12-07 | **No red on the bar.** Anything needing attention is yellow, as in the original. |
 | 2026-12-07 | The bar looks like the original's glass: acrylic blur under a dark navy tint (colour configurable), 40 px high by default, text sized to the bar, no window border. |
 | 2026-12-07 | CI: GitHub Actions, once the repo is published. The agent walks the human through it, as it is their first CI setup. |
+| 2026-12-22 | **Carry unfinished tasks forward** (opt-in, off by default): when a period ends, its note's open tasks are copied to the next longer period's current note and marked `[>]` where they were; the year's go to next year's note (6.15). |
 | 2026-12-22 | Adding a task to, or dropping one on, a task panel section whose note does not exist yet **creates the note** from its template first (6.8). |
 | 2026-12-08 | Work since 0.1.0 counts towards **0.2.0** (not released yet). User-facing changes are recorded in `CHANGELOG.md` (Keep a Changelog style, under "Unreleased") in the same commit as the change. |
 
@@ -519,6 +520,32 @@ the setup exe, its signature, the release notes), and publishes a GitHub
 release with that changelog section as its text (a pre-release if the
 version has a `-` suffix).
 
+### 6.15 Carrying unfinished tasks forward (human, 2026-12-22)
+
+- Setting `[notes] carry_forward`, **off** by default (it changes notes on
+  its own): "Carry unfinished tasks forward" on the Notes page.
+- When a period ends, the open tasks left in its note are **copied** to the
+  end of the task list of the next longer period's **current** note: a
+  day's to this week's, a week's to this month's (or this quarter's), and
+  so on, skipping periods that are turned off. The longest period turned on
+  carries into its own next note, so a year's go to next year's note. A
+  missing target note is created from its template.
+- In the old note each carried open task is marked **`[>]`** (the
+  bullet-journal sign for a task moved on), so the note still shows what was
+  planned and nothing is carried twice. The panel lists `[>]` tasks without
+  a checkbox (6.8).
+- What is carried: each open task with its whole subtree (done subtasks
+  included, re-indented to the target note's style). An open task under a
+  done one is carried on its own; one under a task with another mark (`[-]`,
+  `[>]`, ...) stays.
+- When: `carry-forward.toml` in the data folder holds the last day it ran
+  for, moved to today each day whether the setting is on or not, so turning
+  it on never sweeps old notes. After days without Tasuki, every note that
+  ended meanwhile is carried (at most a year back). A failure is logged and
+  retried ten minutes later. The target is written first, as with moves.
+- Logic in `tasuki-core::carry_forward`; files in `task_write.rs` and
+  `carry_forward.rs`.
+
 ### 6.13 Icons
 
 Tabler Icons 3.55.0 (MIT, Paweł Kuna), outline style, copied as SVG from
@@ -532,6 +559,8 @@ The source SVGs start with a metadata comment and draw with
 - `config.toml` and `chores-done.toml` (manual chore history) in
   `%APPDATA%\Tasuki\`. Chore history is keyed by chore name, so renaming a
   chore in settings must carry its history over to the new name.
+- `carry-forward.toml`: the last day unfinished tasks were carried for
+  (6.15).
 - `updates.toml` (the updater's time of day and last check) and
   `updates\` (a downloaded update until it is installed), see 6.14.
 - `--data-dir <path>` overrides it. During development, agents always run

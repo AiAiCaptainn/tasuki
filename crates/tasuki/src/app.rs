@@ -1,6 +1,7 @@
 //! The bar window (plan.md sections 5 and 6).
 
 use crate::autostart::Autostart;
+use crate::carry_forward::CarryForward;
 use crate::extension_host::ExtensionHost;
 use crate::history_file::HistoryFile;
 use crate::notes_watch::{NotesWatch, Snapshot};
@@ -47,6 +48,7 @@ pub struct TasukiApp {
     notes: NotesWatch,
     history: ChoreHistory,
     history_file: HistoryFile,
+    carry_forward: CarryForward,
     panel: TaskPanel,
     settings_window: SettingsWindow,
     /// The session the day was in last frame (`None` before the first).
@@ -77,6 +79,7 @@ impl TasukiApp {
             notes,
             history,
             history_file,
+            carry_forward: CarryForward::open(data_dir),
             panel: TaskPanel::new(),
             settings_window: SettingsWindow::new(
                 &config,
@@ -377,6 +380,10 @@ impl eframe::App for TasukiApp {
         }
         if let Some((extension, item, button)) = actions.extension_clicked {
             self.extensions.click(extension, &item, button);
+        }
+
+        if self.carry_forward.update(&self.config.notes, today) {
+            self.notes.refresh_now();
         }
 
         let panel = self.panel.show(ui.ctx(), &self.config, &snapshot);

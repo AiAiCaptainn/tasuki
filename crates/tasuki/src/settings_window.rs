@@ -596,6 +596,20 @@ impl SettingsWindow {
         });
         ui.add_space(12.0);
 
+        card(ui, |ui| {
+            toggle(
+                ui,
+                &mut notes.carry_forward,
+                strong("Carry unfinished tasks forward"),
+            );
+            ui.label(hint(
+                "When a day, week, month, quarter or year ends, its open tasks are copied to the \
+                 next longer period's note and marked [>] where they were. The year's go to next \
+                 year's note.",
+            ));
+        });
+        ui.add_space(12.0);
+
         let root = notes.root.clone();
         for period in Period::ALL {
             ui.push_id(("period", period_name(period)), |ui| {

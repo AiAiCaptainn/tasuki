@@ -151,6 +151,10 @@ pub struct NotesSettings {
     pub month: PeriodNote,
     pub quarter: PeriodNote,
     pub year: PeriodNote,
+    /// When a period ends, copy its note's open tasks to the next longer
+    /// period's note and mark them `[>]` (plan.md 6.15). Off by default, as
+    /// it changes notes on its own.
+    pub carry_forward: bool,
 }
 
 impl Default for NotesSettings {
@@ -164,6 +168,7 @@ impl Default for NotesSettings {
             month: PeriodNote::default_for(Period::Month),
             quarter: PeriodNote::default_for(Period::Quarter),
             year: PeriodNote::default_for(Period::Year),
+            carry_forward: false,
         }
     }
 }

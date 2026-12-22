@@ -8,6 +8,7 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use tasuki_core::carry_forward;
 use tasuki_core::task_edit::{self, EditError, Placement, TaskRef};
 use tasuki_core::tasks::set_task_done;
 
@@ -170,6 +171,42 @@ pub fn undo(change: &Change) -> Result<Change, Failure> {
         });
     }
     Ok(Change { notes })
+}
+
+/// Carries the open tasks of the note `from`, whose period has ended, to the
+/// end of the note `to` and marks them `[>]` in `from` (plan.md 6.15).
+/// `create_target` is called first if there is anything to carry, to make
+/// sure `to` exists. As with a move, `to` is written first, so a failure in
+/// between leaves the tasks open in both notes rather than lost. Returns how
+/// many open tasks were carried.
+pub fn carry_forward(
+    from: &Path,
+    to: &Path,
+    create_target: impl FnOnce() -> std::io::Result<()>,
+) -> Result<usize, Failure> {
+    let source = read(from)?;
+    let Some(carried) =
+        carry_forward::carry_out(&source.text).map_err(|error| Failure::edit(from, &error))?
+    else {
+        return Ok(0);
+    };
+    create_target().map_err(|error| {
+        Failure::new(
+            "Could not create the note.",
+            format!("could not create {}: {error}", to.display()),
+        )
+    })?;
+    let target = read(to)?;
+    let added = carry_forward::carry_in(&target.text, &carried.blocks)
+        .map_err(|error| Failure::edit(to, &error))?;
+    write(to, target.bom, &added)?;
+    write(from, source.bom, &carried.source).map_err(|error| {
+        Failure::new(
+            "The tasks were copied to the next note but could not be marked here.",
+            error.detail,
+        )
+    })?;
+    Ok(carried.open)
 }
 
 /// Moves a task to another note. Both notes are checked before either is
@@ -363,6 +400,24 @@ mod tests {
         // The same request again finds the task gone and writes nothing.
         assert!(apply(&edit).is_err());
         assert_eq!(std::fs::read(&day).unwrap(), b"- [ ] B\n");
+    }
+
+    #[test]
+    fn carries_open_tasks_forward_once() {
+        let day = temp_note("carry-day.md", b"\xEF\xBB\xBF- [ ] A\n- [x] B\n");
+        let week = day.with_file_name("carry-week.md");
+        let _ = std::fs::remove_file(&week);
+        let create = || std::fs::write(&week, "# Week\n");
+        assert_eq!(carry_forward(&day, &week, create).unwrap(), 1);
+        assert_eq!(
+            std::fs::read(&day).unwrap(),
+            b"\xEF\xBB\xBF- [>] A\n- [x] B\n"
+        );
+        assert_eq!(std::fs::read(&week).unwrap(), b"# Week\n- [ ] A\n");
+        // Nothing left to carry: the next note is not touched or created.
+        let untouched = || -> std::io::Result<()> { panic!("nothing to create") };
+        assert_eq!(carry_forward(&day, &week, untouched).unwrap(), 0);
+        assert_eq!(std::fs::read(&week).unwrap(), b"# Week\n- [ ] A\n");
     }
 
     #[test]

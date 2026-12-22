@@ -11,7 +11,7 @@ use crate::updater::{self, Updater};
 use crate::{appbar, backdrop, bar, menu, note_open, settings_file::SettingsFile, task_write};
 use eframe::egui;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tasuki_core::chores::ChoreHistory;
 use tasuki_core::config::{Config, ConfigIssue};
@@ -140,22 +140,23 @@ impl TasukiApp {
     }
 
     /// Creates the current period note a task is about to be added or moved
-    /// to, if it does not exist yet, from its template.
+    /// to, if it does not exist yet, from its template. Returns its path if
+    /// it was created.
     fn create_target_note(
         &self,
         snapshot: &Snapshot,
         edit: &task_write::TaskEdit,
         today: chrono::NaiveDate,
-    ) -> Result<(), task_write::Failure> {
+    ) -> Result<Option<PathBuf>, task_write::Failure> {
         let path = match edit {
             task_write::TaskEdit::Add { path, .. } => path,
             task_write::TaskEdit::Move { to, .. } => to,
             task_write::TaskEdit::Toggle { .. } | task_write::TaskEdit::Delete { .. } => {
-                return Ok(());
+                return Ok(None);
             }
         };
         if path.exists() {
-            return Ok(());
+            return Ok(None);
         }
         let Some(period) = snapshot
             .notes
@@ -165,14 +166,16 @@ impl TasukiApp {
         else {
             // Not a current note (the day changed meanwhile, say): writing
             // to it fails with a message as usual.
-            return Ok(());
+            return Ok(None);
         };
-        note_open::create_note(&self.config.notes, period, today, path).map_err(|error| {
-            task_write::Failure::new(
-                "Could not create the note.",
-                format!("could not create {}: {error}", path.display()),
-            )
-        })
+        note_open::create_note(&self.config.notes, period, today, path)
+            .map(|()| Some(path.clone()))
+            .map_err(|error| {
+                task_write::Failure::new(
+                    "Could not create the note.",
+                    format!("could not create {}: {error}", path.display()),
+                )
+            })
     }
 
     /// Switches to a downloaded update: at once if the user asked for it,
@@ -390,7 +393,13 @@ impl eframe::App for TasukiApp {
         if let Some(edit) = panel.edit {
             let result = self
                 .create_target_note(&snapshot, &edit, today)
-                .and_then(|()| task_write::apply(&edit));
+                .and_then(|created| {
+                    let mut change = task_write::apply(&edit)?;
+                    if let Some(path) = created {
+                        change.created(&path);
+                    }
+                    Ok(change)
+                });
             match result {
                 Ok(change) => {
                     self.show_written(&change);

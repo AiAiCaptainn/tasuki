@@ -353,7 +353,8 @@ Anything else (for example Templater's `<% %>`) is left as it is.
   message at the bottom of the panel offers **Undo** (or Ctrl+Z) for 8
   seconds, longer while the pointer is on it. Undo restores each note's
   text from before the change only if every note is still exactly as
-  Tasuki wrote it; otherwise it writes nothing and says so. A refused or
+  Tasuki wrote it; otherwise it writes nothing and says so. A note Tasuki
+  created for a move (a missing target note) is deleted again by Undo. A refused or
   failed edit shows why there, in yellow (for example "The note changed
   since it was shown, so nothing was written."); details go to the log.
   Ticking and adding show no message.

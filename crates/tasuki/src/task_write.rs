@@ -89,6 +89,10 @@ pub struct Written {
     before: String,
     /// The new text, without a byte-order mark.
     pub after: String,
+    /// Tasuki created the note just before writing it, so undoing the
+    /// change deletes it rather than leaving it behind (see
+    /// [`Change::created`]).
+    created: bool,
 }
 
 /// The notes a change wrote, in the order they were written. Kept for
@@ -96,6 +100,16 @@ pub struct Written {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
     pub notes: Vec<Written>,
+}
+
+impl Change {
+    /// Records that Tasuki created the note at `path` for this change, from
+    /// its template, so that undoing the change deletes it again.
+    pub fn created(&mut self, path: &Path) {
+        for note in self.notes.iter_mut().filter(|note| note.path == path) {
+            note.created = true;
+        }
+    }
 }
 
 /// Makes the change.
@@ -140,8 +154,9 @@ pub fn apply(edit: &TaskEdit) -> Result<Change, Failure> {
 }
 
 /// Puts back the notes `change` wrote, if each is still exactly as it left
-/// it; otherwise writes nothing. Returns the change that does that (whose
-/// `after` is the restored text).
+/// it; otherwise writes nothing. A note Tasuki created for the change is
+/// deleted. Returns the change that does that (whose `after` is the
+/// restored text; deleted notes are left out).
 pub fn undo(change: &Change) -> Result<Change, Failure> {
     let mut current = Vec::with_capacity(change.notes.len());
     for written in &change.notes {
@@ -162,12 +177,27 @@ pub fn undo(change: &Change) -> Result<Change, Failure> {
     // in both notes rather than neither.
     let mut notes = Vec::with_capacity(change.notes.len());
     for (written, note) in change.notes.iter().zip(current).rev() {
+        if written.created {
+            // Still exactly as Tasuki made and wrote it (checked above).
+            std::fs::remove_file(&written.path).map_err(|error| {
+                Failure::new(
+                    "Could not delete the note made for this change.",
+                    format!("could not delete {}: {error}", written.path.display()),
+                )
+            })?;
+            tracing::info!(
+                "deleted {}, made for the change undone",
+                written.path.display()
+            );
+            continue;
+        }
         write(&written.path, note.bom, &written.before)?;
         notes.push(Written {
             path: written.path.clone(),
             bom: note.bom,
             before: note.text,
             after: written.before.clone(),
+            created: false,
         });
     }
     Ok(Change { notes })
@@ -238,12 +268,14 @@ fn move_between(
                 bom: target.bom,
                 before: target.text,
                 after: moved,
+                created: false,
             },
             Written {
                 path: from.to_owned(),
                 bom: source.bom,
                 before: source.text,
                 after: rest,
+                created: false,
             },
         ],
     })
@@ -304,6 +336,7 @@ fn edit_note(
         bom: note.bom,
         before: note.text,
         after,
+        created: false,
     })
 }
 
@@ -456,6 +489,42 @@ mod tests {
         assert_eq!(std::fs::read(&week).unwrap(), b"- [ ] W\n");
         // Restored in reverse order: the old note first.
         assert_eq!(undone.notes[0].path, day);
+    }
+
+    #[test]
+    fn undoing_a_move_deletes_the_note_made_for_it() {
+        let day = temp_note("undo-created-day.md", b"- [ ] A\n- [ ] B\n");
+        // As if created from a template just before the move.
+        let month = temp_note("undo-created-month.md", b"# Month\n");
+        let mut change = apply(&TaskEdit::Move {
+            from: day.clone(),
+            task: task(&day, "A"),
+            to: month.clone(),
+            placement: Placement::End,
+        })
+        .unwrap();
+        change.created(&month);
+        let undone = undo(&change).unwrap();
+        assert!(!month.exists());
+        assert_eq!(std::fs::read(&day).unwrap(), b"- [ ] A\n- [ ] B\n");
+        assert_eq!(undone.notes.len(), 1);
+    }
+
+    #[test]
+    fn a_created_note_changed_since_is_kept() {
+        let day = temp_note("undo-kept-day.md", b"- [ ] A\n");
+        let month = temp_note("undo-kept-month.md", b"");
+        let mut change = apply(&TaskEdit::Move {
+            from: day.clone(),
+            task: task(&day, "A"),
+            to: month.clone(),
+            placement: Placement::End,
+        })
+        .unwrap();
+        change.created(&month);
+        std::fs::write(&month, b"- [ ] A\n- [ ] typed in Obsidian\n").unwrap();
+        assert!(undo(&change).is_err());
+        assert!(month.exists());
     }
 
     #[test]

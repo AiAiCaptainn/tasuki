@@ -13,7 +13,8 @@ Notable changes to Tasuki, newest first. The format follows
   `[>]` in the day's note. Likewise a week's go to this month's note, a
   month's to this quarter's or year's, and a year's to next year's.
 - In the task panel, **+** and dragging a task also work on a note that
-  does not exist yet: Tasuki creates it from its template first.
+  does not exist yet: Tasuki creates it from its template first. Undoing
+  such a move deletes the note again, if it was not changed since.
 
 ## 0.3.1 (2026-12-15)
 

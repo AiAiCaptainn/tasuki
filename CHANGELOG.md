@@ -6,6 +6,8 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+## 0.4.0 (2026-12-22)
+
 ### Added
 
 - **Carry unfinished tasks forward** (Settings > Notes, off by default):

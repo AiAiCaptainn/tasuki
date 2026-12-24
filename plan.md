@@ -331,7 +331,10 @@ Anything else (for example Templater's `<% %>`) is left as it is.
     does (6.6).
   - A **+** on each heading adds a task at the end of that note's task list
     (after the last top-level task and its subtasks; at the end of a note
-    without tasks). Enter adds it and opens another box; Escape cancels.
+    without tasks). Enter adds it and opens another box below it at the
+    same depth; Escape cancels. **Tab** and **Shift+Tab** nest the task
+    being typed one level deeper or shallower, as in Obsidian (human,
+    2026-12-24), within the limits a dragged task has there (below).
   - Right-click on a task: **Add subtask** (becomes its first subtask) and
     **Delete**, which takes its subtasks too (the menu says how many).
   - Tasks with subtasks **fold** with an arrow; folds are remembered while

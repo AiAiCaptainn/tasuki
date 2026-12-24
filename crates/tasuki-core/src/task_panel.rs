@@ -138,6 +138,27 @@ pub fn drop_at(rows: &[RowShape], slot: usize, depth: usize) -> DropAt {
     DropAt::After(sibling)
 }
 
+/// The nesting depth of a new task being typed into `slot`, after Tab
+/// (`deeper`) or Shift+Tab, as Obsidian indents list items: one level at a
+/// time, at most one level below the row above, and no shallower than the
+/// row below (the same limits as dropping a dragged task there).
+pub fn indent_new_task(rows: &[RowShape], slot: usize, depth: usize, deeper: bool) -> usize {
+    let (min, max) = drop_depths(rows, slot);
+    let wanted = if deeper {
+        depth + 1
+    } else {
+        depth.saturating_sub(1)
+    };
+    wanted.clamp(min, max)
+}
+
+/// The row a task put into `slot` at `depth` is nested under: the nearest
+/// row above it that is shallower. `None` at the top level.
+pub fn parent_row(rows: &[RowShape], slot: usize, depth: usize) -> Option<usize> {
+    let slot = slot.min(rows.len());
+    (0..slot).rev().find(|&i| rows[i].0 < depth)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +190,33 @@ mod tests {
         assert_eq!(drop_at(&ROWS, 5, 1), DropAt::FirstChildOf(4));
         assert_eq!(drop_at(&ROWS, 9, 0), DropAt::After(4));
         assert_eq!(drop_at(&[], 0, 2), DropAt::End);
+    }
+
+    #[test]
+    fn tab_nests_a_new_task_a_level_at_a_time() {
+        // At the end, after C (depth 0): one level in at most.
+        assert_eq!(indent_new_task(&ROWS, 5, 0, true), 1);
+        assert_eq!(indent_new_task(&ROWS, 5, 1, true), 1);
+        assert_eq!(indent_new_task(&ROWS, 5, 1, false), 0);
+        assert_eq!(indent_new_task(&ROWS, 5, 0, false), 0);
+        // Between A1a (depth 2) and B: anywhere from 0 to 3.
+        assert_eq!(indent_new_task(&ROWS, 3, 2, true), 3);
+        assert_eq!(indent_new_task(&ROWS, 3, 3, true), 3);
+        // Between A and A1: no shallower than A1, so Shift+Tab stays.
+        assert_eq!(indent_new_task(&ROWS, 1, 1, false), 1);
+        // Not under a folded row.
+        assert_eq!(indent_new_task(&ROWS, 4, 0, true), 0);
+        assert_eq!(indent_new_task(&[], 0, 0, true), 0);
+    }
+
+    #[test]
+    fn parents_are_the_nearest_shallower_row_above() {
+        assert_eq!(parent_row(&ROWS, 3, 0), None);
+        assert_eq!(parent_row(&ROWS, 3, 1), Some(0));
+        assert_eq!(parent_row(&ROWS, 3, 2), Some(1));
+        assert_eq!(parent_row(&ROWS, 3, 3), Some(2));
+        assert_eq!(parent_row(&ROWS, 5, 1), Some(4));
+        assert_eq!(parent_row(&ROWS, 9, 1), Some(4));
     }
 
     fn summary(note: &str, hide_done: bool) -> Vec<(usize, String)> {

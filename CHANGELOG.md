@@ -6,6 +6,13 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+### Added
+
+- In the task panel, **Tab** and **Shift+Tab** nest the task you are typing
+  one level deeper or shallower, as in Obsidian. After Enter, the next box
+  keeps that depth, so a list of subtasks can be typed in one go (this also
+  goes for **Add subtask**).
+
 ## 0.4.0 (2026-12-22)
 
 ### Added

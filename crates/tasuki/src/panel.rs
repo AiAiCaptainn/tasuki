@@ -30,7 +30,9 @@ use std::time::{Duration, Instant};
 use tasuki_core::config::Config;
 use tasuki_core::notes::Period;
 use tasuki_core::task_edit::{Placement, TaskRef};
-use tasuki_core::task_panel::{DropAt, RowShape, drop_at, drop_depths, listed_tasks};
+use tasuki_core::task_panel::{
+    DropAt, RowShape, drop_at, drop_depths, indent_new_task, listed_tasks, parent_row,
+};
 use tasuki_core::tasks::{Task, TaskStatus, parse_tasks};
 use windows::Win32::Foundation::HWND;
 
@@ -163,9 +165,10 @@ struct Slot {
 struct Editor {
     period: Period,
     path: PathBuf,
-    placement: Placement,
-    /// Shown after this row (`None`: at the end of the section).
+    /// Shown after this row (`None`: at the end of the section). Where the
+    /// task goes follows from this and `depth`, as for a dropped task.
     after: Option<RowKey>,
+    /// Its nesting depth, changed with Tab and Shift+Tab.
     depth: usize,
     text: String,
     focus: bool,
@@ -395,7 +398,6 @@ impl TaskPanel {
                 self.ui.editor = Some(Editor {
                     period: request.period,
                     path: request.path,
-                    placement: Placement::FirstChildOf(request.task),
                     after: Some(request.key),
                     depth: request.depth + 1,
                     text: String::new(),
@@ -827,7 +829,6 @@ impl Frame<'_> {
                     self.state.editor = Some(Editor {
                         period,
                         path: path.to_owned(),
-                        placement: Placement::End,
                         after: None,
                         depth: 0,
                         text: String::new(),
@@ -891,6 +892,17 @@ impl Frame<'_> {
         }
         let dragging = self.state.drag.is_some();
         let shapes: Vec<RowShape> = remaining.iter().map(|r| (r.depth, r.folded)).collect();
+        if let Some(editor) = &mut self.state.editor
+            && editor.period == period
+            && editor
+                .after
+                .as_ref()
+                .is_some_and(|key| !remaining.iter().any(|row| &row.key == key))
+        {
+            // Its row went (edited elsewhere, or hidden): keep the box, at
+            // the end.
+            editor.after = None;
+        }
 
         if self.dropping {
             self.drop_here(period, path, &remaining, &shapes, origin);
@@ -924,7 +936,7 @@ impl Frame<'_> {
                     editor.period == period && editor.after.as_ref() == Some(&row.key)
                 });
                 if editor_here {
-                    self.editor(ui);
+                    self.editor(ui, &remaining, &shapes, slot + 1);
                 }
             }
         }
@@ -937,7 +949,7 @@ impl Frame<'_> {
             .as_ref()
             .is_some_and(|editor| editor.period == period && editor.after.is_none());
         if editor_at_end {
-            self.editor(ui);
+            self.editor(ui, &remaining, &shapes, remaining.len());
         }
     }
 
@@ -958,13 +970,7 @@ impl Frame<'_> {
         if origin == Some((target.slot, target.depth)) {
             return;
         }
-        let anchor = |index: usize| TaskRef::from(remaining[index].task);
-        let placement = match drop_at(shapes, target.slot, target.depth) {
-            DropAt::End => Placement::End,
-            DropAt::Before(i) => Placement::Before(anchor(i)),
-            DropAt::FirstChildOf(i) => Placement::FirstChildOf(anchor(i)),
-            DropAt::After(i) => Placement::After(anchor(i)),
-        };
+        let placement = placement(remaining, shapes, target.slot, target.depth);
         self.actions.edit = Some(TaskEdit::Move {
             from: drag.path.clone(),
             task: drag.task.clone(),
@@ -1125,10 +1131,11 @@ impl Frame<'_> {
         });
     }
 
-    /// The box a new task is typed into. Enter adds it (and, at the end of
-    /// a section, opens another); Escape or an empty box cancels; clicking
-    /// away adds what was typed.
-    fn editor(&mut self, ui: &mut egui::Ui) {
+    /// The box a new task is typed into, in gap `slot` of the section's
+    /// `rows`. Enter adds it and opens another below it at the same depth;
+    /// Tab and Shift+Tab nest it deeper or shallower, as in Obsidian; Escape
+    /// or an empty box cancels; clicking away adds what was typed.
+    fn editor(&mut self, ui: &mut egui::Ui, rows: &[&Row<'_>], shapes: &[RowShape], slot: usize) {
         let Some(mut editor) = self.state.editor.take() else {
             return;
         };
@@ -1162,12 +1169,26 @@ impl Frame<'_> {
                         .hint_text("New task")
                         .frame(egui::Frame::NONE)
                         .margin(Margin::symmetric(0, 3))
-                        .desired_width(f32::INFINITY),
+                        .desired_width(f32::INFINITY)
+                        // Tab nests the task instead of moving the focus on.
+                        .lock_focus(true),
                 )
             })
             .inner;
         if std::mem::take(&mut editor.focus) {
             response.request_focus();
+        }
+        if response.has_focus() {
+            // Shift+Tab first: a plain Tab pattern matches it too.
+            let (outdent, indent) = ui.input_mut(|input| {
+                (
+                    input.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab),
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::Tab),
+                )
+            });
+            if outdent || indent {
+                editor.depth = indent_new_task(shapes, slot, editor.depth, !outdent);
+            }
         }
         if !response.lost_focus() {
             self.state.editor = Some(editor);
@@ -1178,16 +1199,43 @@ impl Frame<'_> {
         if text.is_empty() {
             return;
         }
+        // At the top level at the end of a section, after everything in the
+        // note (hidden done tasks included), as before nesting existed.
+        let placement = if editor.after.is_none() && editor.depth == 0 {
+            Placement::End
+        } else {
+            placement(rows, shapes, slot, editor.depth)
+        };
+        if enter && editor.after.is_some() {
+            // The next box goes after the new task, which is identified by
+            // its text and its parents' texts once the note is read again.
+            let mut chain = parent_row(shapes, slot, editor.depth)
+                .map(|parent| rows[parent].key.1.clone())
+                .unwrap_or_default();
+            chain.push(text.clone());
+            editor.after = Some((editor.period, chain));
+        }
         self.actions.edit = Some(TaskEdit::Add {
             path: editor.path.clone(),
-            placement: editor.placement.clone(),
+            placement,
             text,
         });
-        if enter && editor.placement == Placement::End {
+        if enter {
             editor.text.clear();
             editor.focus = true;
             self.state.editor = Some(editor);
         }
+    }
+}
+
+/// Where a task put into gap `slot` of `rows` at `depth` goes in the note.
+fn placement(rows: &[&Row<'_>], shapes: &[RowShape], slot: usize, depth: usize) -> Placement {
+    let anchor = |index: usize| TaskRef::from(rows[index].task);
+    match drop_at(shapes, slot, depth) {
+        DropAt::End => Placement::End,
+        DropAt::Before(i) => Placement::Before(anchor(i)),
+        DropAt::FirstChildOf(i) => Placement::FirstChildOf(anchor(i)),
+        DropAt::After(i) => Placement::After(anchor(i)),
     }
 }
 

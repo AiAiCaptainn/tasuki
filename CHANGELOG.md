@@ -6,6 +6,8 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+## 0.5.0 (2026-12-24)
+
 ### Added
 
 - In the task panel, **Tab** and **Shift+Tab** nest the task you are typing

@@ -335,6 +335,9 @@ Anything else (for example Templater's `<% %>`) is left as it is.
     same depth; Escape cancels. **Tab** and **Shift+Tab** nest the task
     being typed one level deeper or shallower, as in Obsidian (human,
     2026-12-24), within the limits a dragged task has there (below).
+  - Hovering a task shows a **+** at its right end that adds a subtask,
+    as Add subtask does (human, 2026-12-24); its room is kept when hidden
+    so the text does not reflow.
   - Right-click on a task: **Add subtask** (becomes its first subtask) and
     **Delete**, which takes its subtasks too (the menu says how many).
   - Tasks with subtasks **fold** with an arrow; folds are remembered while

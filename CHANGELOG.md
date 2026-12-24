@@ -12,6 +12,14 @@ Notable changes to Tasuki, newest first. The format follows
   one level deeper or shallower, as in Obsidian. After Enter, the next box
   keeps that depth, so a list of subtasks can be typed in one go (this also
   goes for **Add subtask**).
+- Hovering a task in the task panel shows a **+** that adds a subtask to
+  it, without going through the right-click menu.
+
+### Fixed
+
+- While dragging a task, the box showing where it will land was indented
+  only about half as far as the task would be, so it was hard to tell how
+  deep it would nest.
 
 ## 0.4.0 (2026-12-22)
 

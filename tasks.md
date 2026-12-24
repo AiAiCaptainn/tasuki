@@ -199,6 +199,9 @@ towards 0.2.0 (human, 2026-12-08); user-facing changes go in
 - [ ] Choose a custom font in the settings.
 - [x] Task panel: Tab and Shift+Tab nest a new task while typing it, as in
       Obsidian (plan.md 6.8), built and tested by the human 2026-12-24.
+- [x] Task panel: a **+** on hover adds a subtask; the drop placeholder is
+      indented to the real depth (it showed about half), built and tested
+      by the human 2026-12-24.
 - [x] Carry unfinished tasks forward (plan.md 6.15), built and tested by
       the human 2026-12-22.
 - [x] Task panel: **+** and dropping a task work on a note that does not

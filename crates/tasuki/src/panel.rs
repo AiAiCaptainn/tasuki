@@ -107,6 +107,22 @@ struct Interaction {
     notice: Option<Notice>,
 }
 
+impl Interaction {
+    /// Opens a box for a new first subtask of the row `key` (at `depth`),
+    /// unfolding it so the box shows where the subtask will go.
+    fn add_subtask(&mut self, period: Period, path: &Path, key: RowKey, depth: usize) {
+        self.folded.remove(&key);
+        self.editor = Some(Editor {
+            period,
+            path: path.to_owned(),
+            after: Some(key),
+            depth: depth + 1,
+            text: String::new(),
+            focus: true,
+        });
+    }
+}
+
 /// A short message at the bottom of the panel: a change that can be undone,
 /// or why a change was refused.
 #[derive(Debug)]
@@ -393,16 +409,8 @@ impl TaskPanel {
         ];
         match menu::show(hwnd, &items) {
             Some(MENU_ADD_SUBTASK) => {
-                // The new subtask goes first under it: show it there.
-                self.ui.folded.remove(&request.key);
-                self.ui.editor = Some(Editor {
-                    period: request.period,
-                    path: request.path,
-                    after: Some(request.key),
-                    depth: request.depth + 1,
-                    text: String::new(),
-                    focus: true,
-                });
+                self.ui
+                    .add_subtask(request.period, &request.path, request.key, request.depth);
             }
             Some(MENU_DELETE) => {
                 actions.edit = Some(TaskEdit::Delete {
@@ -476,12 +484,23 @@ fn contents(
                             | egui::scroll_area::ScrollSource::SCROLL_BAR,
                     )
                     .show(ui, |ui| {
+                        // One animated depth for the placeholder, wherever it is.
+                        // (Animating it per gap made every other gap pull it
+                        // back to 0, so it showed about half the real depth.)
+                        let gap_depth = state.drag.as_ref().map_or(0.0, |drag| {
+                            ui.ctx().animate_value_with_time(
+                                Id::unique(("tasuki-gap-depth", state.drag_serial)),
+                                drag.target.map_or(drag.depth, |t| t.depth) as f32,
+                                GAP_TIME,
+                            )
+                        });
                         let mut frame = Frame {
                             config,
                             state: &mut *state,
                             actions: &mut actions,
                             dropping,
                             gaps: 0.0,
+                            gap_depth,
                         };
                         frame.sections(ui, snapshot);
                         if let (Some(_), Some(pointer)) = (&state.drag, pointer) {
@@ -741,6 +760,8 @@ struct Frame<'a> {
     dropping: bool,
     /// The height of the gaps opened so far this frame.
     gaps: f32,
+    /// How deep the drop placeholder is drawn, animated.
+    gap_depth: f32,
 }
 
 impl Frame<'_> {
@@ -1005,11 +1026,7 @@ impl Frame<'_> {
             target.is_some(),
             GAP_TIME,
         );
-        let depth = ctx.animate_value_with_time(
-            Id::unique(("tasuki-gap-depth", serial)),
-            target.map_or(0.0, |t| t.depth as f32),
-            GAP_TIME,
-        );
+        let depth = self.gap_depth;
         if open <= 0.0 {
             return;
         }
@@ -1077,15 +1094,39 @@ impl Frame<'_> {
 
             let tickable = matches!(task.status, TaskStatus::Open | TaskStatus::Done);
             let mut checked = task.status == TaskStatus::Done;
+            // Room on the right for the "add a subtask" button, kept even
+            // when it is hidden so the text does not reflow on hover.
+            let button = line_height + 6.0;
+            let text_width = (ui.available_width() - button).max(40.0);
             // Other statuses (`[-]`, `[>]`, ...) are shown but not ticked
             // from here: Tasuki does not know what they mean.
-            let response = task_row(
-                ui,
-                tickable.then_some(&mut checked),
-                &task.text,
-                colour,
-                self.state.drag.is_none(),
-            );
+            let response = ui
+                .allocate_ui(vec2(text_width, 0.0), |ui| {
+                    task_row(
+                        ui,
+                        tickable.then_some(&mut checked),
+                        &task.text,
+                        colour,
+                        self.state.drag.is_none(),
+                    )
+                })
+                .inner;
+            let (slot_rect, _) =
+                ui.allocate_exact_size(vec2(button, line_height + 6.0), Sense::hover());
+            let row_rect = response.rect.union(slot_rect);
+            if self.state.drag.is_none() && ui.rect_contains_pointer(row_rect) {
+                let add = ui
+                    .put(
+                        slot_rect,
+                        egui::Button::image(icon(icons::add(), DIM)).frame(false),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("Add a subtask");
+                if add.clicked() {
+                    self.state
+                        .add_subtask(period, path, row.key.clone(), row.depth);
+                }
+            }
             if response.changed() {
                 self.actions.edit = Some(TaskEdit::Toggle {
                     path: path.to_owned(),

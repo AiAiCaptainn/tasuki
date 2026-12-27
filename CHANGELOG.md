@@ -6,6 +6,8 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+## 0.6.1 (2026-12-27)
+
 ### Fixed
 
 - Tooltips on the bar were cut off after about two lines. They now show in

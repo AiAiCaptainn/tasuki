@@ -6,6 +6,8 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+## 0.6.0 (2026-12-27)
+
 ### Added
 
 - The task panel is as you left it when Tasuki starts again: open or

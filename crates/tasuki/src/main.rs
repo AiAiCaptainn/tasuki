@@ -29,6 +29,7 @@ mod sound;
 mod startup;
 mod task_write;
 mod theme;
+mod tooltip;
 mod updater;
 
 use eframe::egui;

@@ -7,6 +7,7 @@
 use crate::extension_host::Item;
 use crate::notes_watch::Snapshot;
 use crate::theme::{self, ATTENTION_PILL, PILL};
+use crate::tooltip::Tip;
 use chrono::NaiveDateTime;
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, UiBuilder, Vec2, pos2, vec2,
@@ -56,6 +57,8 @@ pub struct Actions {
     /// An extension's item was clicked: the extension, the item and the
     /// button.
     pub extension_clicked: Option<(usize, String, Button)>,
+    /// The tooltip of what the pointer is on.
+    pub tooltip: Option<Tip>,
 }
 
 /// Draws the whole bar for the time `now`.
@@ -93,7 +96,7 @@ pub fn show(
                 let colour = if state.very_late { ATTENTION } else { TEXT };
                 ui.centered_and_justified(|ui| ui.label(RichText::new(label).color(colour)));
             }
-            None => session_progress(ui, &config.sessions, time),
+            None => session_progress(ui, &config.sessions, time, &mut actions.tooltip),
         },
     );
 
@@ -112,11 +115,12 @@ pub fn show(
             .layout(Layout::left_to_right(Align::Center)),
         |ui| {
             ui.spacing_mut().item_spacing.x = SPACING;
-            actions.task_panel_clicked = task_panel_button(ui, panel_open);
+            actions.task_panel_clicked = task_panel_button(ui, panel_open, &mut actions.tooltip);
             if let Some(label) = state.rest_label {
                 ui.add(egui::Label::new(RichText::new(label).color(DIM)).truncate());
                 if notes.has_root {
-                    actions.note_menu_requested = note_menu_button(ui, hovered);
+                    actions.note_menu_requested =
+                        note_menu_button(ui, hovered, &mut actions.tooltip);
                 }
                 return;
             }
@@ -145,7 +149,7 @@ pub fn show(
                     ui.set_max_width(width);
                     actions.open_today_note = current_task(ui, notes);
                 });
-                actions.note_menu_requested = note_menu_button(ui, hovered);
+                actions.note_menu_requested = note_menu_button(ui, hovered, &mut actions.tooltip);
             }
             if let Some(text) = time_left {
                 ui.add(egui::Label::new(text).truncate());
@@ -171,8 +175,8 @@ pub fn show(
                     .map(ToString::to_string)
                     .collect::<Vec<_>>()
                     .join("\n");
-                ui.label(RichText::new("Settings problem").color(ATTENTION))
-                    .on_hover_text(details);
+                let label = ui.label(RichText::new("Settings problem").color(ATTENTION));
+                set_tip(&mut actions.tooltip, &label, details);
             }
             // Items share the room the chores leave; when it is short, the
             // widest are shortened first.
@@ -196,7 +200,7 @@ pub fn show(
                     Role::Dim => (DIM, PILL),
                     Role::Attention => (ATTENTION, ATTENTION_PILL),
                 };
-                let mut response = theme::pill_within(
+                let response = theme::pill_within(
                     ui,
                     RichText::new(&item.text).color(colour),
                     fill,
@@ -204,9 +208,7 @@ pub fn show(
                     limit,
                     item.outline.map(|c| Color32::from_rgb(c.r, c.g, c.b)),
                 );
-                if !item.tooltip.is_empty() {
-                    response = response.on_hover_text(&item.tooltip);
-                }
+                set_tip(&mut actions.tooltip, &response, item.tooltip.as_str());
                 let button = if response.clicked() {
                     Some(Button::Left)
                 } else if response.secondary_clicked() {
@@ -225,11 +227,10 @@ pub fn show(
                     ChoreState::Due => (TEXT, PILL),
                     ChoreState::Overdue => (ATTENTION, ATTENTION_PILL),
                 };
-                let clicked = theme::pill(ui, RichText::new(name).color(colour), fill, true)
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(status.tooltip())
-                    .clicked();
-                if clicked {
+                let response = theme::pill(ui, RichText::new(name).color(colour), fill, true)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                set_tip(&mut actions.tooltip, &response, status.tooltip());
+                if response.clicked() {
                     actions.chore_clicked = Some(index);
                 }
             }
@@ -237,6 +238,14 @@ pub fn show(
     );
 
     actions
+}
+
+/// Asks for a tooltip on `response` if the pointer is on it. (Not egui's
+/// own: see `tooltip.rs`.)
+fn set_tip(tip: &mut Option<Tip>, response: &egui::Response, text: impl Into<String>) {
+    if let Some(wanted) = Tip::on_hover(response, text) {
+        *tip = Some(wanted);
+    }
 }
 
 /// The width to limit each item to so that all of them fit in `available`:
@@ -261,7 +270,7 @@ fn width_limit(widths: &[f32], available: f32) -> f32 {
 
 /// The button that opens and closes the task panel; its icon shows which
 /// it will do.
-fn task_panel_button(ui: &mut egui::Ui, open: bool) -> bool {
+fn task_panel_button(ui: &mut egui::Ui, open: bool, tip: &mut Option<Tip>) -> bool {
     let size = (ui.available_height() * 0.45).clamp(12.0, 28.0);
     let source = if open {
         egui::include_image!("../../../assets/icons/layout-sidebar-left-collapse.svg")
@@ -271,9 +280,13 @@ fn task_panel_button(ui: &mut egui::Ui, open: bool) -> bool {
     let icon = egui::Image::new(source)
         .tint(TEXT)
         .fit_to_exact_size(Vec2::splat(size));
-    ui.add(egui::Button::image(icon).frame(false))
-        .on_hover_text(if open { "Hide tasks" } else { "Show tasks" })
-        .clicked()
+    let response = ui.add(egui::Button::image(icon).frame(false));
+    set_tip(
+        tip,
+        &response,
+        if open { "Hide tasks" } else { "Show tasks" },
+    );
+    response.clicked()
 }
 
 /// Today's current task, clickable to open today's note. Returns whether it
@@ -306,7 +319,7 @@ fn current_task(ui: &mut egui::Ui, notes: &Snapshot) -> bool {
 /// The open-notes button: only drawn while the pointer is over the bar, but
 /// its space is always kept so nothing shifts. Returns whether it was
 /// clicked.
-fn note_menu_button(ui: &mut egui::Ui, visible: bool) -> bool {
+fn note_menu_button(ui: &mut egui::Ui, visible: bool, tip: &mut Option<Tip>) -> bool {
     let size = (ui.available_height() * 0.4).clamp(10.0, 24.0);
     let tint = if visible { DIM } else { Color32::TRANSPARENT };
     let icon = egui::Image::new(egui::include_image!(
@@ -314,14 +327,19 @@ fn note_menu_button(ui: &mut egui::Ui, visible: bool) -> bool {
     ))
     .tint(tint)
     .fit_to_exact_size(Vec2::splat(size));
-    ui.add(egui::Button::image(icon).frame(false))
-        .on_hover_text("Open notes")
-        .clicked()
+    let response = ui.add(egui::Button::image(icon).frame(false));
+    set_tip(tip, &response, "Open notes");
+    response.clicked()
 }
 
 /// One segment per session, each as wide as the session is long, filled as
 /// far as the session has got. Hovering shows its name and times.
-fn session_progress(ui: &mut egui::Ui, sessions: &[Session], time: chrono::NaiveTime) {
+fn session_progress(
+    ui: &mut egui::Ui,
+    sessions: &[Session],
+    time: chrono::NaiveTime,
+    tip: &mut Option<Tip>,
+) {
     if sessions.is_empty() {
         return;
     }
@@ -359,13 +377,17 @@ fn session_progress(ui: &mut egui::Ui, sessions: &[Session], time: chrono::Naive
             pos2(track.left(), area.top()),
             pos2(track.right(), area.bottom()),
         );
-        ui.interact(hover, egui::Id::unique(("session", i)), Sense::hover())
-            .on_hover_text(format!(
+        let response = ui.interact(hover, egui::Id::unique(("session", i)), Sense::hover());
+        set_tip(
+            tip,
+            &response,
+            format!(
                 "{}: {} to {}",
                 session.name,
                 session.start.format("%H:%M"),
                 session.end.format("%H:%M")
-            ));
+            ),
+        );
         x += width + gap;
     }
 }

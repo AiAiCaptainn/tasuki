@@ -216,6 +216,8 @@ towards 0.2.0 (human, 2026-12-08); user-facing changes go in
       runs (plan.md 6.8), built and tested by the human 2026-12-27.
 - [ ] An open task panel no longer holds back automatic updates (plan.md
       6.14). Built 2026-12-27; to be tested with a real update.
+- [x] Bar tooltips in full: they were cut off after two lines (found by the
+      human 2026-12-27). Built and tested by the human the same day.
 - [ ] An installer and auto-updater (v0.1.0 shipped as a zip): see
       phase 10.
 - [x] README: replace "There are no downloads yet" with a link to the

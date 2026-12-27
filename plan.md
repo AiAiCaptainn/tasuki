@@ -52,6 +52,8 @@ labels) is user configuration, edited in a settings GUI.
   so no application manifest is needed for it.
 - Menus (the right-click menu, later the notes flyout) are native Win32
   pop-up menus: egui pop-ups cannot leave the bar's few-pixel-tall window.
+  The bar's tooltips are small native windows for the same reason
+  (`tooltip.rs`).
 - Rust stable, edition 2024, **MSRV 1.99** (`rust-version` in the workspace
   `Cargo.toml`). Workspace lints deny `unsafe_op_in_unsafe_fn` and warn on
   `unwrap`/`expect` outside tests and on `unsafe` blocks without a

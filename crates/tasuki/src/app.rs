@@ -8,6 +8,7 @@ use crate::notes_watch::{NotesWatch, Snapshot};
 use crate::panel::TaskPanel;
 use crate::panel_file::PanelFile;
 use crate::settings_window::SettingsWindow;
+use crate::tooltip::Tooltip;
 use crate::updater::{self, Updater};
 use crate::{appbar, backdrop, bar, menu, note_open, settings_file::SettingsFile, task_write};
 use eframe::egui;
@@ -52,6 +53,7 @@ pub struct TasukiApp {
     carry_forward: CarryForward,
     panel: TaskPanel,
     panel_file: PanelFile,
+    tooltip: Tooltip,
     settings_window: SettingsWindow,
     /// The session the day was in last frame (`None` before the first).
     last_slot: Option<SessionSlot>,
@@ -85,6 +87,7 @@ impl TasukiApp {
             carry_forward: CarryForward::open(data_dir),
             panel: TaskPanel::new(panel_state),
             panel_file,
+            tooltip: Tooltip::default(),
             settings_window: SettingsWindow::new(
                 &config,
                 Autostart::new(custom_data_dir.then_some(data_dir)),
@@ -376,6 +379,10 @@ impl eframe::App for TasukiApp {
             self.panel.is_open(),
             now,
         );
+        // Before any menu opens, so a click takes the tooltip away first.
+        if let Some(hwnd) = self.hwnd {
+            self.tooltip.update(ui.ctx(), hwnd, actions.tooltip.clone());
+        }
         let today = now.date();
         if actions.open_today_note {
             note_open::open(&self.config.notes, Period::Day, 0, today);

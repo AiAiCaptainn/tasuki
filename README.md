@@ -124,7 +124,7 @@ releases. Once a day, at a time of day picked at random for your computer,
 it asks GitHub for the list of releases. When there is a newer stable one,
 it downloads it, checks its signature (only releases made by this
 repository's release workflow are accepted), and restarts into it once you
-have left the bar alone for a minute.
+have left the bar and the task panel alone for a minute.
 
 The **Updates** page in the settings turns this off, checks now, and shows
 what is new in the version you are running.
@@ -134,6 +134,8 @@ what is new in the version you are running.
 - Settings are kept in `%APPDATA%\Tasuki\config.toml`, and chores you mark
   done by hand in `chores-done.toml` next to it. Start Tasuki with
   `--data-dir <folder>` to keep them somewhere else.
+- `task-panel.toml`, also there, remembers whether the task panel is open and
+  which tasks are folded (by their text).
 - Your notes stay where they are. Tasuki only reads them, except to make the
   changes you make in the task panel (ticking, adding, moving or deleting a
   task), and (when not using Obsidian) to create a missing note you asked it

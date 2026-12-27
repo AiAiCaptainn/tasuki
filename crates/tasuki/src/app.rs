@@ -6,6 +6,7 @@ use crate::extension_host::ExtensionHost;
 use crate::history_file::HistoryFile;
 use crate::notes_watch::{NotesWatch, Snapshot};
 use crate::panel::TaskPanel;
+use crate::panel_file::PanelFile;
 use crate::settings_window::SettingsWindow;
 use crate::updater::{self, Updater};
 use crate::{appbar, backdrop, bar, menu, note_open, settings_file::SettingsFile, task_write};
@@ -27,7 +28,7 @@ const MENU_NOTES: u32 = 100;
 const MENU_CHORE_DONE: u32 = 200;
 const MENU_CHORE_UNDO: u32 = 201;
 /// An automatic update waits until the pointer has been away from the bar
-/// this long (and the panel and settings are closed).
+/// and the task panel this long (and the settings are closed).
 const IDLE_BEFORE_UPDATE: Duration = Duration::from_secs(60);
 
 pub struct TasukiApp {
@@ -50,6 +51,7 @@ pub struct TasukiApp {
     history_file: HistoryFile,
     carry_forward: CarryForward,
     panel: TaskPanel,
+    panel_file: PanelFile,
     settings_window: SettingsWindow,
     /// The session the day was in last frame (`None` before the first).
     last_slot: Option<SessionSlot>,
@@ -69,6 +71,7 @@ impl TasukiApp {
         issues: Vec<ConfigIssue>,
     ) -> Self {
         let (history_file, history) = HistoryFile::open(data_dir);
+        let (panel_file, panel_state) = PanelFile::open(data_dir);
         let notes = NotesWatch::start(
             ctx.clone(),
             config.notes.clone(),
@@ -80,7 +83,8 @@ impl TasukiApp {
             history,
             history_file,
             carry_forward: CarryForward::open(data_dir),
-            panel: TaskPanel::new(),
+            panel: TaskPanel::new(panel_state),
+            panel_file,
             settings_window: SettingsWindow::new(
                 &config,
                 Autostart::new(custom_data_dir.then_some(data_dir)),
@@ -184,7 +188,8 @@ impl TasukiApp {
         let Some((exe, now)) = self.updater.ready() else {
             return;
         };
-        let idle = !self.panel.is_open()
+        // The panel may be open: it is again after the restart.
+        let idle = !self.panel.in_use(IDLE_BEFORE_UPDATE)
             && !self.settings_window.is_open()
             && self.last_pointer.elapsed() >= IDLE_BEFORE_UPDATE;
         if !now && !idle {
@@ -447,6 +452,9 @@ impl eframe::App for TasukiApp {
         }
         if actions.task_panel_clicked {
             self.panel.toggle();
+        }
+        if let Some(state) = self.panel.state_to_save() {
+            self.panel_file.save(state);
         }
         if actions.menu_requested {
             self.show_menu(ui.ctx());

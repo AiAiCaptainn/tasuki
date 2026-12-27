@@ -20,6 +20,7 @@ mod menu;
 mod note_open;
 mod notes_watch;
 mod panel;
+mod panel_file;
 mod settings_file;
 mod settings_window;
 mod setup_window;

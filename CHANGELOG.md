@@ -8,11 +8,15 @@ Notable changes to Tasuki, newest first. The format follows
 
 ### Added
 
+- The task panel is as you left it when Tasuki starts again: open or
+  closed, with the same tasks folded.
 - Extensions can put a coloured outline around their items, to tell them
   from chores and from each other.
 
 ### Changed
 
+- Automatic updates no longer wait for the task panel to be closed, only
+  until it has not been used for a minute.
 - Extension items that do not all fit on the bar are shortened, widest
   first, instead of running into the middle of the bar.
 - For extensions: a click lets the extension bring a window to the front,

@@ -782,7 +782,7 @@ impl SettingsWindow {
                     } else {
                         format!(
                             "Tasuki {version} is ready. It is installed the next time you \
-                             leave the bar alone for a minute."
+                             leave the bar and task panel alone for a minute."
                         )
                     },
                     TEXT,

@@ -319,6 +319,12 @@ Anything else (for example Templater's `<% %>`) is left as it is.
   first creates the note from the period's template (human, 2026-12-22),
   as the open-notes menu does; for today's daily note too, so a template
   meant for Obsidian plugins such as Templater is copied unprocessed.
+- Whether the panel is open is remembered too, so Tasuki starts with it
+  open if it was (human, 2026-12-27), without the panel taking the focus.
+  Both are saved as they change, in `task-panel.toml`. A fold is known by its
+  period and the texts of the task and those above it, so it outlives edits
+  elsewhere in the note and a recurring task stays folded the next day;
+  the newest 200 are kept.
 - Width is configurable (`[task_panel] width`, logical pixels, default
   360; `hide_done`, default off).
 - Tasks with another status (`[-]`, `[>]`, ...) are listed without a
@@ -340,8 +346,8 @@ Anything else (for example Templater's `<% %>`) is left as it is.
     so the text does not reflow.
   - Right-click on a task: **Add subtask** (becomes its first subtask) and
     **Delete**, which takes its subtasks too (the menu says how many).
-  - Tasks with subtasks **fold** with an arrow; folds are remembered while
-    Tasuki runs, not saved.
+  - Tasks with subtasks **fold** with an arrow; folds are remembered
+    between runs (human, 2026-12-27).
   - **Drag** a task to move it with its subtasks, within a note or to
     another section's note. It lifts out as a card; the other rows part to
     show where it will land. Moving the pointer sideways sets how deep it
@@ -522,8 +528,9 @@ A missing, wrong or unverifiable signature means no update.
 
 **Switching.** Once downloaded, Tasuki renames its running exe to
 `tasuki.old.exe`, puts the new one in its place and restarts when idle:
-the task panel and settings closed and the pointer away from the bar for a
-minute. The new process (started with `--after <pid>`) waits for the old
+the settings closed, and the pointer away from the bar and the task panel for
+a minute. The panel may be open, as it is again after the restart (human,
+2026-12-27), but not while a task is dragged or half typed. The new process (started with `--after <pid>`) waits for the old
 one to exit before docking; the old exe is deleted on the next start.
 A failure puts the old exe back.
 
@@ -583,6 +590,8 @@ The source SVGs start with a metadata comment and draw with
   chore in settings must carry its history over to the new name.
 - `carry-forward.toml`: the last day unfinished tasks were carried for
   (6.15).
+- `task-panel.toml`: whether the task panel is open, and its folded tasks
+  (6.8).
 - `updates.toml` (the updater's time of day and last check) and
   `updates\` (a downloaded update until it is installed), see 6.14.
 - `--data-dir <path>` overrides it. During development, agents always run

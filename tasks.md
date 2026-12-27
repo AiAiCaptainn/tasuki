@@ -212,6 +212,10 @@ towards 0.2.0 (human, 2026-12-08); user-facing changes go in
 - [x] Task panel: **+** and dropping a task work on a note that does not
       exist yet, creating it from its template (plan.md 6.8), built and
       tested by the human 2026-12-22.
+- [x] Task panel: open or closed, and folded tasks, are remembered between
+      runs (plan.md 6.8), built and tested by the human 2026-12-27.
+- [ ] An open task panel no longer holds back automatic updates (plan.md
+      6.14). Built 2026-12-27; to be tested with a real update.
 - [ ] An installer and auto-updater (v0.1.0 shipped as a zip): see
       phase 10.
 - [x] README: replace "There are no downloads yet" with a link to the

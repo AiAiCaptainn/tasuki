@@ -24,11 +24,11 @@ use eframe::egui::{
     self, Align, Color32, CornerRadius, Id, Layout, Margin, Pos2, Rect, RichText, ScrollArea,
     Sense, Stroke, UiBuilder, Vec2, ViewportBuilder, ViewportId, pos2, vec2,
 };
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tasuki_core::config::Config;
 use tasuki_core::notes::Period;
+use tasuki_core::panel_state::PanelState;
 use tasuki_core::task_edit::{Placement, TaskRef};
 use tasuki_core::task_panel::{
     DropAt, RowShape, drop_at, drop_depths, indent_new_task, listed_tasks, parent_row,
@@ -81,6 +81,8 @@ pub struct TaskPanel {
     /// [`backdrop::is_visible`]).
     blur_after_show: bool,
     ui: Interaction,
+    /// What was last handed out to be saved.
+    saved: PanelState,
 }
 
 /// A row, identified across frames: its note's period and the texts of the
@@ -91,8 +93,13 @@ type RowKey = (Period, Vec<String>);
 /// What the panel remembers between frames.
 #[derive(Debug, Default)]
 struct Interaction {
-    /// Rows whose subtasks are hidden. Kept while Tasuki runs.
-    folded: HashSet<RowKey>,
+    /// What is kept between runs. Its `open` is only brought up to date in
+    /// [`TaskPanel::state_to_save`].
+    kept: PanelState,
+    /// A row was folded or unfolded this frame.
+    folds_changed: bool,
+    /// When the pointer was last over the panel.
+    last_pointer: Option<Instant>,
     drag: Option<Drag>,
     /// Counts drags, so each starts its gap animations afresh.
     drag_serial: u64,
@@ -111,7 +118,7 @@ impl Interaction {
     /// Opens a box for a new first subtask of the row `key` (at `depth`),
     /// unfolding it so the box shows where the subtask will go.
     fn add_subtask(&mut self, period: Period, path: &Path, key: RowKey, depth: usize) {
-        self.folded.remove(&key);
+        self.folds_changed |= self.kept.unfold(key.0, &key.1);
         self.editor = Some(Editor {
             period,
             path: path.to_owned(),
@@ -202,13 +209,37 @@ struct ContextRequest {
 }
 
 impl TaskPanel {
-    pub fn new() -> Self {
+    /// The panel as it was left: open if `kept` says so, without taking
+    /// the focus (Tasuki may be starting with Windows).
+    pub fn new(kept: PanelState) -> Self {
         Self {
-            state: State::Closed,
+            state: if kept.open {
+                State::Opening(Instant::now())
+            } else {
+                State::Closed
+            },
             hwnd: None,
             blur_after_show: false,
-            ui: Interaction::default(),
+            saved: kept.clone(),
+            ui: Interaction {
+                kept,
+                ..Interaction::default()
+            },
         }
+    }
+
+    /// The state to save, if it changed since the last call. Call it after
+    /// the frame's clicks have been handled.
+    pub fn state_to_save(&mut self) -> Option<&PanelState> {
+        let open = matches!(self.state, State::Opening(_) | State::Open);
+        // Checked every frame, so nothing is compared or copied for long
+        // lists unless something changed.
+        if open == self.saved.open && !std::mem::take(&mut self.ui.folds_changed) {
+            return None;
+        }
+        self.ui.kept.open = open;
+        self.saved = self.ui.kept.clone();
+        Some(&self.saved)
     }
 
     pub fn toggle(&mut self) {
@@ -262,6 +293,20 @@ impl TaskPanel {
 
     pub fn is_open(&self) -> bool {
         self.state != State::Closed
+    }
+
+    /// Whether closing the panel now would get in the user's way: the
+    /// pointer was over it less than `quiet` ago, a task is being dragged, or
+    /// a new one is half typed (however long ago: it would be lost).
+    pub fn in_use(&self, quiet: Duration) -> bool {
+        self.is_open()
+            && (self.ui.last_pointer.is_some_and(|at| at.elapsed() < quiet)
+                || self.ui.drag.is_some()
+                || self
+                    .ui
+                    .editor
+                    .as_ref()
+                    .is_some_and(|editor| !editor.text.trim().is_empty()))
     }
 
     /// How far open, 0 to 1, eased.
@@ -440,6 +485,9 @@ fn contents(
             input.pointer.primary_down(),
         )
     });
+    if ui.input(|input| input.pointer.has_pointer()) {
+        state.last_pointer = Some(Instant::now());
+    }
     // Escape backs out of the innermost thing going on.
     if escape && state.drag.take().is_none() && state.editor.take().is_none() {
         actions.close = true;
@@ -702,12 +750,7 @@ struct Row<'a> {
 
 /// The rows of one note: the listed tasks without those inside folded
 /// rows.
-fn rows<'a>(
-    period: Period,
-    tasks: &'a [Task],
-    hide_done: bool,
-    folded: &HashSet<RowKey>,
-) -> Vec<Row<'a>> {
+fn rows<'a>(period: Period, tasks: &'a [Task], hide_done: bool, kept: &PanelState) -> Vec<Row<'a>> {
     let listed = listed_tasks(tasks, hide_done);
     let mut rows = Vec::new();
     let mut chain: Vec<String> = Vec::new();
@@ -726,7 +769,7 @@ fn rows<'a>(
             .take_while(|next| next.depth > item.depth)
             .count();
         let key = (period, chain.clone());
-        let is_folded = descendants > 0 && folded.contains(&key);
+        let is_folded = descendants > 0 && kept.is_folded(key.0, &key.1);
         if is_folded {
             hidden_below = Some(item.depth);
         }
@@ -882,7 +925,7 @@ impl Frame<'_> {
         tasks: &[Task],
     ) {
         let hide_done = self.config.task_panel.hide_done;
-        let all = rows(period, tasks, hide_done, &self.state.folded);
+        let all = rows(period, tasks, hide_done, &self.state.kept);
 
         // While dragging, the dragged task and its subtree leave the list.
         let mut origin = None;
@@ -1087,8 +1130,12 @@ impl Frame<'_> {
                         "Hide subtasks"
                     });
                 paint_chevron(ui, rect, line_height, row.folded, fold.hovered());
-                if fold.clicked() && !self.state.folded.remove(&row.key) {
-                    self.state.folded.insert(row.key.clone());
+                if fold.clicked() {
+                    let (period, task) = &row.key;
+                    if !self.state.kept.unfold(*period, task) {
+                        self.state.kept.fold(*period, task.clone());
+                    }
+                    self.state.folds_changed = true;
                 }
             }
 
@@ -1317,10 +1364,54 @@ mod tests {
     }
 
     #[test]
+    fn an_open_panel_is_in_use_only_while_used() {
+        let quiet = Duration::from_secs(60);
+        let mut panel = TaskPanel::new(PanelState::default());
+        panel.toggle();
+        assert!(!panel.in_use(quiet));
+        panel.ui.last_pointer = Some(Instant::now());
+        assert!(panel.in_use(quiet));
+        assert!(!panel.in_use(Duration::ZERO));
+        panel.ui.last_pointer = None;
+        // An empty box may be left open; typed text must not be lost.
+        let key = (Period::Day, vec!["A".to_owned()]);
+        panel.ui.add_subtask(Period::Day, Path::new("x.md"), key, 0);
+        assert!(!panel.in_use(quiet));
+        if let Some(editor) = &mut panel.ui.editor {
+            editor.text = "Half a ta".to_owned();
+        }
+        assert!(panel.in_use(quiet));
+    }
+
+    #[test]
+    fn state_is_saved_only_when_it_changed() {
+        let mut panel = TaskPanel::new(PanelState::default());
+        assert!(!panel.is_open());
+        assert_eq!(panel.state_to_save(), None);
+        panel.toggle();
+        let saved = panel.state_to_save().cloned().unwrap();
+        assert!(saved.open);
+        assert_eq!(panel.state_to_save(), None);
+        // The next run starts open, and that alone is no change.
+        let mut panel = TaskPanel::new(saved);
+        assert!(panel.is_open());
+        assert_eq!(panel.state_to_save(), None);
+        panel.close();
+        assert!(!panel.state_to_save().unwrap().open);
+        // Adding a subtask unfolds its parent.
+        panel.ui.kept.fold(Period::Day, vec!["A".to_owned()]);
+        let key = (Period::Day, vec!["A".to_owned()]);
+        panel.ui.add_subtask(Period::Day, Path::new("x.md"), key, 0);
+        let saved = panel.state_to_save().unwrap();
+        assert!(!saved.is_folded(Period::Day, &["A".to_owned()]));
+        assert_eq!(panel.state_to_save(), None);
+    }
+
+    #[test]
     fn folded_rows_hide_their_subtasks() {
         let tasks = parse_tasks(NOTE);
-        let mut folded = HashSet::new();
-        folded.insert((Period::Day, vec!["A".to_owned()]));
+        let mut folded = PanelState::default();
+        folded.fold(Period::Day, vec!["A".to_owned()]);
         let shown = rows(Period::Day, &tasks, false, &folded);
         assert_eq!(texts(&shown), vec!["A", "B", "B1"]);
         assert!(shown[0].folded);
@@ -1334,8 +1425,8 @@ mod tests {
     #[test]
     fn rows_without_subtasks_do_not_fold() {
         let tasks = parse_tasks(NOTE);
-        let mut folded = HashSet::new();
-        folded.insert((Period::Day, vec!["B".to_owned()]));
+        let mut folded = PanelState::default();
+        folded.fold(Period::Day, vec!["B".to_owned()]);
         // B's only subtask is done and hidden.
         let shown = rows(Period::Day, &tasks, true, &folded);
         assert_eq!(texts(&shown), vec!["A", "A1", "A1a", "B"]);

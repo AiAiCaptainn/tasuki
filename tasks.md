@@ -150,6 +150,11 @@ Tasuki).
       Adapter Memory" counter), GPU (busiest "GPU Engine" counter), averaged
       over a window; thresholds as arguments (6.10).
 
+- [x] Claude status extension (`../tasuki-claude-status`), with the host
+      changes it needs: items shortened to fit, clicks may bring a window
+      forward, children may break away from the job, outlines (6.10).
+      Built and tested by the human 2026-12-27.
+
 ## Phase 9: release (human-led)
 
 - [x] README text for people finding the repo on GitHub.

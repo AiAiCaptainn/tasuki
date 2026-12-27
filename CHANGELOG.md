@@ -6,6 +6,19 @@ Notable changes to Tasuki, newest first. The format follows
 
 ## Unreleased
 
+### Added
+
+- Extensions can put a coloured outline around their items, to tell them
+  from chores and from each other.
+
+### Changed
+
+- Extension items that do not all fit on the bar are shortened, widest
+  first, instead of running into the middle of the bar.
+- For extensions: a click lets the extension bring a window to the front,
+  and an extension can start programs that keep running after Tasuki closes
+  (see `PROTOCOL.md`).
+
 ## 0.5.0 (2026-12-24)
 
 ### Added

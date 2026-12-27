@@ -350,16 +350,46 @@ pub const ATTENTION_PILL: Color32 = Color32::from_rgba_premultiplied(37, 33, 13,
 
 /// A short label in a rounded, lightly filled box, for items on the bar.
 pub fn pill(ui: &mut egui::Ui, text: RichText, fill: Color32, clickable: bool) -> Response {
+    pill_within(ui, text, fill, clickable, f32::INFINITY, None)
+}
+
+/// The space inside a [`pill`] around text `height` high.
+fn pill_padding(height: f32) -> Vec2 {
+    vec2((height * 0.45).round(), (height * 0.1).round())
+}
+
+/// How wide a [`pill`] with this text is when nothing limits it.
+pub fn pill_width(ui: &egui::Ui, text: &str) -> f32 {
+    let size = egui::WidgetText::from(text)
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            TextStyle::Body,
+        )
+        .size();
+    size.x + 2.0 * pill_padding(size.y).x
+}
+
+/// A [`pill`] at most `max_width` wide; text that does not fit ends in "…".
+/// `outline` is the colour of a thin line around it.
+pub fn pill_within(
+    ui: &mut egui::Ui,
+    text: RichText,
+    fill: Color32,
+    clickable: bool,
+    max_width: f32,
+    outline: Option<Color32>,
+) -> Response {
+    let padding = pill_padding(ui.text_style_height(&TextStyle::Body));
     let galley = egui::WidgetText::from(text).into_galley(
         ui,
-        Some(egui::TextWrapMode::Extend),
-        f32::INFINITY,
+        Some(egui::TextWrapMode::Truncate),
+        // Half a pixel of slack, so rounding never shortens text that fits.
+        (max_width - 2.0 * padding.x + 0.5).max(1.0),
         TextStyle::Body,
     );
-    let padding = vec2(
-        (galley.size().y * 0.45).round(),
-        (galley.size().y * 0.1).round(),
-    );
+    let padding = pill_padding(galley.size().y);
     let size = galley.size() + 2.0 * padding;
     let sense = if clickable {
         Sense::click()
@@ -373,8 +403,16 @@ pub fn pill(ui: &mut egui::Ui, text: RichText, fill: Color32, clickable: bool) -
         } else {
             fill
         };
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same((size.y / 2.0) as u8), fill);
+        let radius = CornerRadius::same((size.y / 2.0) as u8);
+        ui.painter().rect_filled(rect, radius, fill);
+        if let Some(colour) = outline {
+            ui.painter().rect_stroke(
+                rect,
+                radius,
+                egui::Stroke::new(1.0, colour),
+                egui::StrokeKind::Inside,
+            );
+        }
         ui.painter()
             .galley(rect.min + padding, galley, Color32::PLACEHOLDER);
     }

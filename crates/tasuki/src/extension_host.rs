@@ -3,7 +3,8 @@
 //!
 //! Each running extension has a thread reading its standard output and one
 //! logging its standard error. All extensions are in a Windows job object
-//! that ends them when Tasuki's process ends, even if Tasuki crashes.
+//! that ends them when Tasuki's process ends, even if Tasuki crashes. An
+//! extension can start a program outside that job when it should live on.
 
 use eframe::egui;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,16 +14,18 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+use tasuki_core::appearance::Colour;
 use tasuki_core::extensions::ExtensionConfig;
 use tasuki_extension_api::{
     Button, FromExtension, PROTOCOL_VERSION, Received, Role, ToExtension, decode, encode,
 };
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-    SetInformationJobObject,
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectExtendedLimitInformation, SetInformationJobObject,
 };
+use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 
 /// `CREATE_NO_WINDOW`: console extensions get no console window.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -47,6 +50,8 @@ pub struct Item {
     pub text: String,
     pub tooltip: String,
     pub role: Role,
+    /// The colour of the line around it, if it has one.
+    pub outline: Option<Colour>,
 }
 
 /// What the reader thread shares with the host.
@@ -237,6 +242,15 @@ impl ExtensionHost {
             ..
         }) = self.slots.get_mut(index)
         {
+            // The click gave Tasuki the right to bring a window forward;
+            // pass it on, as the extension may open something. "Any"
+            // process, because the window often belongs to a program the
+            // extension asks, not to the extension. It ends with the user's
+            // next input.
+            // SAFETY: a plain call without pointers.
+            if let Err(error) = unsafe { AllowSetForegroundWindow(ASFW_ANY) } {
+                tracing::debug!("could not let the extension bring a window forward: {error}");
+            }
             send(
                 running,
                 &ToExtension::Click {
@@ -443,11 +457,19 @@ fn apply(shared: &mut Shared, received: Received<FromExtension>, label: &str) ->
             text,
             tooltip,
             role,
+            outline,
         }) => {
+            // A bad colour costs the outline, not the item.
+            let outline = outline.and_then(|text| {
+                text.parse()
+                    .inspect_err(|error| tracing::warn!("[{label}] outline: {error}"))
+                    .ok()
+            });
             let item = Item {
                 text: shorten(&text, MAX_TEXT),
                 tooltip: shorten(&tooltip, MAX_TEXT * 10),
                 role,
+                outline,
                 id,
             };
             if let Some(old) = shared.items.iter_mut().find(|old| old.id == item.id) {
@@ -497,7 +519,10 @@ fn create_job() -> Option<HANDLE> {
             }
         };
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // Breaking away is opt-in (CREATE_BREAKAWAY_FROM_JOB): without it, an
+        // editor or browser started by a click would be killed with Tasuki.
+        limits.BasicLimitInformation.LimitFlags =
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
         if let Err(error) = SetInformationJobObject(
             job,
             JobObjectExtendedLimitInformation,
@@ -515,6 +540,7 @@ fn create_job() -> Option<HANDLE> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use windows::Win32::System::JobObjects::QueryInformationJobObject;
 
     fn set(id: &str, text: &str) -> Received<FromExtension> {
         Received::Message(FromExtension::SetItem {
@@ -522,6 +548,7 @@ mod tests {
             text: text.into(),
             tooltip: String::new(),
             role: Role::Normal,
+            outline: None,
         })
     }
 
@@ -544,6 +571,18 @@ mod tests {
             "t"
         ));
         assert_eq!(shared.items.len(), 1);
+    }
+
+    #[test]
+    fn a_bad_outline_does_not_lose_the_item() {
+        let mut shared = Shared::default();
+        for (id, outline) in [("good", "#4A90D9"), ("bad", "blue")] {
+            let line =
+                format!(r#"{{"type":"set_item","id":"{id}","text":"x","outline":"{outline}"}}"#);
+            assert!(apply(&mut shared, decode(&line), "t"));
+        }
+        assert_eq!(shared.items[0].outline, Some(Colour::rgb(0x4A, 0x90, 0xD9)));
+        assert_eq!(shared.items[1].outline, None);
     }
 
     #[test]
@@ -605,6 +644,28 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         let _ = running.child.wait();
+    }
+
+    /// The job lets a program an extension starts for the user live on.
+    #[test]
+    fn the_job_allows_breaking_away() {
+        let job = create_job().unwrap();
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        // SAFETY: reads the limits of a live job into a structure of the
+        // size given.
+        unsafe {
+            QueryInformationJobObject(
+                Some(job),
+                JobObjectExtendedLimitInformation,
+                (&raw mut limits).cast(),
+                size_of_val(&limits) as u32,
+                None,
+            )
+        }
+        .unwrap();
+        let flags = limits.BasicLimitInformation.LimitFlags;
+        assert!(flags.contains(JOB_OBJECT_LIMIT_BREAKAWAY_OK));
+        assert!(flags.contains(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE));
     }
 
     #[test]

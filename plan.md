@@ -402,6 +402,13 @@ Rust has no stable plugin ABI, so extensions run **out of process**:
   a job object that ends it with Tasuki. Restarted after 2 s, 10 s, 1 min,
   then every 5 min; a 5-minute run resets that. At most 20 items of 200
   characters each. Settings: `[[extensions]] enabled, program, args`.
+- For extensions that open things (2026-12-27): on a click Tasuki passes on
+  its right to bring a window forward (`AllowSetForegroundWindow`), and the
+  job lets children break away (`CREATE_BREAKAWAY_FROM_JOB`), or a program
+  an extension starts would be killed with Tasuki. An item may have an
+  `outline` colour, so extensions' items stand apart from chores. Items that do not fit
+  between the centre and the clock are shortened, widest first; chores keep
+  their full width.
   Documentation for extension authors:
   `crates/tasuki-extension-api/PROTOCOL.md`.
 
@@ -418,6 +425,14 @@ protocol:
   Windows "GPU Engine" performance counters.
 - Original state for reference: CPU warning disabled, GPU never implemented
   (always 0), RAM < 8192 MB free, VRAM < 2048 MB free.
+
+#### Claude status (sibling repo `tasuki-claude-status`, 2026-12-27)
+
+An item per open Claude Code tab: working, turn over with a background task
+running, or waiting for the user (yellow). It joins `claude agents --json`
+(which tabs exist, and whether they are busy or asking something) with Claude
+Code's `Stop` hook (background tasks, which the listing leaves out). Design
+and findings are in that repo's README and AGENTS.md.
 
 ### 6.11 Settings window
 

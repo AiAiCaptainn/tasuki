@@ -79,6 +79,10 @@ pub enum FromExtension {
         tooltip: String,
         #[serde(default)]
         role: Role,
+        /// A colour such as `#4A90D9` for a thin line around the item, to
+        /// tell an extension's items from the others.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outline: Option<String>,
     },
     /// Removes an item from the bar.
     RemoveItem { id: String },
@@ -153,9 +157,20 @@ mod tests {
                 id: "a".into(),
                 text: "RAM".into(),
                 tooltip: String::new(),
-                role: Role::Attention
+                role: Role::Attention,
+                outline: None
             }),
             r#"{"type":"set_item","id":"a","text":"RAM","role":"attention"}"#
+        );
+        assert_eq!(
+            encode(&FromExtension::SetItem {
+                id: "a".into(),
+                text: "RAM".into(),
+                tooltip: String::new(),
+                role: Role::Normal,
+                outline: Some("#4A90D9".into())
+            }),
+            r##"{"type":"set_item","id":"a","text":"RAM","role":"normal","outline":"#4A90D9"}"##
         );
     }
 
@@ -167,7 +182,8 @@ mod tests {
                 id: "a".into(),
                 text: "Hi".into(),
                 tooltip: String::new(),
-                role: Role::Normal
+                role: Role::Normal,
+                outline: None
             })
         );
         assert_eq!(

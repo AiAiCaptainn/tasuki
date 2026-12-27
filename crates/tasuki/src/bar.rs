@@ -38,6 +38,9 @@ const PROGRESS_WIDTH: f32 = 300.0;
 const GAP: f32 = 20.0;
 /// Space between items within an area.
 const SPACING: f32 = 12.0;
+/// Extension items are not shortened below this many times the text size:
+/// room for a symbol and a letter or two.
+const MIN_ITEM_WIDTH: f32 = 3.0;
 
 /// What the user did on the bar this frame.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -171,6 +174,21 @@ pub fn show(
                 ui.label(RichText::new("Settings problem").color(ATTENTION))
                     .on_hover_text(details);
             }
+            // Items share the room the chores leave; when it is short, the
+            // widest are shortened first.
+            let chores: f32 = notes
+                .chores
+                .iter()
+                .filter(|(_, status)| status.state != ChoreState::Hidden)
+                .map(|(name, _)| theme::pill_width(ui, name) + SPACING)
+                .sum();
+            let widths: Vec<f32> = extension_items
+                .iter()
+                .map(|(_, item)| theme::pill_width(ui, &item.text))
+                .collect();
+            let gaps = SPACING * widths.len().saturating_sub(1) as f32;
+            let limit = width_limit(&widths, ui.available_width() - chores - gaps)
+                .max(MIN_ITEM_WIDTH * text_size);
             // Laid out right to left, so the last item goes first.
             for (extension, item) in extension_items.iter().rev() {
                 let (colour, fill) = match item.role {
@@ -178,8 +196,14 @@ pub fn show(
                     Role::Dim => (DIM, PILL),
                     Role::Attention => (ATTENTION, ATTENTION_PILL),
                 };
-                let mut response =
-                    theme::pill(ui, RichText::new(&item.text).color(colour), fill, true);
+                let mut response = theme::pill_within(
+                    ui,
+                    RichText::new(&item.text).color(colour),
+                    fill,
+                    true,
+                    limit,
+                    item.outline.map(|c| Color32::from_rgb(c.r, c.g, c.b)),
+                );
                 if !item.tooltip.is_empty() {
                     response = response.on_hover_text(&item.tooltip);
                 }
@@ -213,6 +237,26 @@ pub fn show(
     );
 
     actions
+}
+
+/// The width to limit each item to so that all of them fit in `available`:
+/// items narrower than the limit keep their width, and the wider ones share
+/// what is left equally. Infinite if everything fits as it is.
+fn width_limit(widths: &[f32], available: f32) -> f32 {
+    if widths.iter().sum::<f32>() <= available {
+        return f32::INFINITY;
+    }
+    let mut sorted = widths.to_vec();
+    sorted.sort_by(f32::total_cmp);
+    let mut left = available.max(0.0);
+    for (index, width) in sorted.iter().enumerate() {
+        let share = left / (sorted.len() - index) as f32;
+        if *width > share {
+            return share;
+        }
+        left -= width;
+    }
+    f32::INFINITY
 }
 
 /// The button that opens and closes the task panel; its icon shows which
@@ -323,5 +367,33 @@ fn session_progress(ui: &mut egui::Ui, sessions: &[Session], time: chrono::Naive
                 session.end.format("%H:%M")
             ));
         x += width + gap;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn items_that_fit_are_not_limited() {
+        assert_eq!(width_limit(&[], 100.0), f32::INFINITY);
+        assert_eq!(width_limit(&[40.0, 60.0], 100.0), f32::INFINITY);
+    }
+
+    #[test]
+    fn wide_items_are_shortened_first() {
+        // The 20 keeps its width; the others share the remaining 80.
+        assert_eq!(width_limit(&[100.0, 20.0, 60.0], 100.0), 40.0);
+        assert_eq!(width_limit(&[50.0, 50.0], 60.0), 30.0);
+        // The limited widths fill the space exactly.
+        let widths = [10.0, 35.0, 80.0, 200.0];
+        let limit = width_limit(&widths, 150.0);
+        let total: f32 = widths.iter().map(|w| w.min(limit)).sum();
+        assert!((total - 150.0).abs() < 0.01, "{total}");
+    }
+
+    #[test]
+    fn no_room_at_all_is_not_negative() {
+        assert_eq!(width_limit(&[50.0], -10.0), 0.0);
     }
 }

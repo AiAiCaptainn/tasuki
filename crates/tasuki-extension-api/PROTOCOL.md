@@ -17,6 +17,10 @@ written in any language.
   `shutdown`, closes standard input, and ends the process if it is still
   running a second later. Extensions are also ended if Tasuki itself
   crashes.
+- Programs an extension starts are ended with Tasuki too. To start one that
+  should live on, such as an editor or a browser, use Windows'
+  `CREATE_BREAKAWAY_FROM_JOB` process creation flag (Tasuki 0.6 or later;
+  before that, starting a program with this flag fails).
 
 ## Messages
 
@@ -47,6 +51,10 @@ much later.
 {"type":"click","item":"warnings","button":"left"}
 ```
 
+After a click, until the user's next input, the extension (or a program it
+starts) may bring a window to the front (Tasuki 0.6 or later). Windows
+otherwise only flashes its taskbar button.
+
 `shutdown`: exit soon.
 
 ```json
@@ -64,7 +72,9 @@ protocol version you were written for.
 
 `set_item`: shows an item on the bar, or replaces the one with the same
 `id`. `tooltip` is optional. `role` is optional: `normal` (default), `dim`
-(grey) or `attention` (yellow). There is no red on Tasuki's bar.
+(grey) or `attention` (yellow). There is no red on Tasuki's bar. `outline` is
+optional: a colour written as `"#RRGGBB"` for a thin line around the item, to
+tell your items from the others (Tasuki 0.6 or later).
 
 ```json
 {"type":"set_item","id":"warnings","text":"RAM, VRAM","tooltip":"Free RAM: 1.2 GB","role":"attention"}
@@ -78,7 +88,9 @@ protocol version you were written for.
 
 Items appear on the right of the bar, left of the clock, in the order the
 extensions are listed in the settings and then the order they were first
-set.
+set. Keep texts short: when the items do not all fit, Tasuki shortens the
+widest ones with "…" (0.6 or later), so put what matters most first and the
+full text in the tooltip.
 
 ## Rust
 
